@@ -1,0 +1,163 @@
+"""Command-line interface for melody_audit."""
+from __future__ import annotations
+
+import argparse
+import sys
+from typing import Any, Dict, List, Optional
+
+from . import __version__
+from .analyze import Analysis, analyze_file
+from .checks.common import FAIL, PASS, WARN
+from .compare import compare_files
+from .config import DEFAULTS, load_config
+from .report import (format_comparison, format_comparison_json, format_console_many,
+                     format_json, format_markdown)
+
+
+class UsageError(Exception):
+    """A problem with the command line or a file it points at (exit code 2)."""
+
+
+def _add_common(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--config", metavar="PATH", help="YAML file with threshold overrides")
+    p.add_argument("--voice", metavar="NAME", help="voice id or name to analyse (default: auto)")
+    p.add_argument("--scale", metavar="SPEC", help="target scale, e.g. 'D phrygian' (default: infer)")
+
+
+def _load_cfg(args: argparse.Namespace) -> Dict[str, Any]:
+    try:
+        return load_config(args.config)
+    except Exception as exc:  # noqa: BLE001 - surface a clean CLI error
+        raise UsageError(f"cannot load config {args.config!r}: {exc}") from exc
+
+
+def _exit_for(analyses: List[Analysis], fail_on: str) -> int:
+    if fail_on == "none":
+        return 0
+    bad = {FAIL} if fail_on == "fail" else {FAIL, WARN}
+    return 1 if any(r.status in bad for a in analyses for r in a.results) else 0
+
+
+def _cmd_analyze(args: argparse.Namespace) -> int:
+    cfg = _load_cfg(args)
+    analyses: List[Analysis] = []
+    for path in args.files:
+        try:
+            analyses.append(analyze_file(path, cfg=cfg, voice=args.voice, scale_spec=args.scale))
+        except Exception as exc:  # noqa: BLE001
+            print(f"error: {path}: {exc}", file=sys.stderr)
+            return 2
+    if args.json:
+        print(format_json(analyses))
+    elif args.markdown:
+        print(format_markdown(analyses, detail=args.detail))
+    else:
+        print(format_console_many(analyses, detail=args.detail))
+    return _exit_for(analyses, args.fail_on)
+
+
+def _cmd_compare(args: argparse.Namespace) -> int:
+    cfg = _load_cfg(args)
+    try:
+        cmp = compare_files(args.before, args.after, cfg=cfg, voice=args.voice,
+                            scale_spec=args.scale, allow_regression=args.allow_regression,
+                            auto_after=args.auto_after)
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(format_comparison_json(cmp))
+    else:
+        print(format_comparison(cmp, detail=args.detail))
+    return 1 if (cmp.invalid or cmp.regressed) else 0
+
+
+def _cmd_lines(args: argparse.Namespace) -> int:
+    cfg = _load_cfg(args)
+    try:
+        a = analyze_file(args.file, cfg=cfg, voice=args.voice, scale_spec=args.scale)
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"{a.melody.path}: {len(a.melody.notes)} notes, {len(a.melody.lines)} lines, "
+          f"scale {a.scale.name}")
+    for ln in a.melody.lines:
+        rests = ", ".join(f"{float(r.dur):g}b" for r in ln.inner_rests)
+        print(f"  line {ln.idx + 1:3d}  {ln.section:<8} notes={len(ln.notes):3d}  "
+              f"span={float(ln.end - ln.start):5.2f}b  src={ln.src_lines}"
+              + (f"  inner rests: {rests}" if rests else ""))
+    return 0
+
+
+def _cmd_config(args: argparse.Namespace) -> int:
+    try:
+        import yaml
+    except ImportError:
+        import json
+        print(json.dumps(DEFAULTS, indent=2))
+        return 0
+    print("# melody_audit default thresholds")
+    print("# Use with:  python -m melody_audit analyze song.abc --config config.yaml")
+    print(yaml.safe_dump(DEFAULTS, sort_keys=False))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="melody_audit",
+        description="Measure the structural shortcomings of ABC melodies and check "
+                    "that a revision preserved the things that must not change.")
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = p.add_subparsers(dest="command")
+
+    a = sub.add_parser("analyze", help="analyse one or more ABC files")
+    a.add_argument("files", nargs="+", metavar="FILE.abc")
+    _add_common(a)
+    a.add_argument("--json", action="store_true", help="machine-readable JSON")
+    a.add_argument("--markdown", action="store_true", help="Markdown report")
+    a.add_argument("--detail", action="store_true", help="include per-line evidence")
+    a.add_argument("--fail-on", choices=["none", "warn", "fail"], default="fail",
+                   help="exit 1 when a check at this level is found (default: fail)")
+    a.set_defaults(func=_cmd_analyze)
+
+    c = sub.add_parser("compare", help="compare a revision with its original")
+    c.add_argument("before", metavar="BEFORE.abc")
+    c.add_argument("after", metavar="AFTER.abc")
+    _add_common(c)
+    c.add_argument("--json", action="store_true", help="machine-readable JSON")
+    c.add_argument("--detail", action="store_true", help="show before/after summaries")
+    c.add_argument("--allow-regression", action="store_true",
+                   help="do not fail when the revision is not measurably better")
+    c.add_argument("--auto-after", action="store_true",
+                   help="segment the revision on its own instead of reusing the original's lines")
+    c.set_defaults(func=_cmd_compare)
+
+    l = sub.add_parser("lines", help="show how the melody was split into lines")
+    l.add_argument("file", metavar="FILE.abc")
+    _add_common(l)
+    l.set_defaults(func=_cmd_lines)
+
+    cfg = sub.add_parser("config", help="print the default configuration")
+    cfg.set_defaults(func=_cmd_config)
+    return p
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    parser = build_parser()
+    # Convenience: `melody_audit song.abc` means `analyze song.abc`.
+    if argv and argv[0] not in ("analyze", "compare", "lines", "config") and not argv[0].startswith("-"):
+        argv = ["analyze"] + argv
+    args = parser.parse_args(argv)
+    if not getattr(args, "command", None):
+        parser.print_help()
+        return 2
+    try:
+        return args.func(args)
+    except UsageError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

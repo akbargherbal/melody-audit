@@ -1,0 +1,65 @@
+# melody_audit default thresholds
+# Use with:  python -m melody_audit analyze song.abc --config config.yaml
+segmentation:
+  mode: auto
+  line_break_beats: 1.0
+  min_line_notes: 6
+  max_line_notes: 24
+scale:
+  infer: true
+  infer_margin: 0.01
+  min_coverage_pass: 0.95
+  min_coverage_warn: 0.9
+rhythm:
+  dominant_share_warn: 0.6
+  dominant_share_fail: 0.7
+  entropy_warn_bits: 1.3
+  entropy_fail_bits: 1.0
+  final_hold_ratio: 1.5
+  final_hold_missing_warn: 0.1
+  final_hold_missing_fail: 0.3
+  line_single_pace_share: 0.8
+  single_pace_lines_warn: 0.25
+  single_pace_lines_fail: 0.5
+  metric_ratio_warn: 1.05
+motif:
+  motif_len_notes: 5
+  min_repeats: 2
+  hook_len_notes: 5
+  leap_min_steps: 3
+  scale_run_min_notes: 4
+  second_line_pass: 0.9
+  second_line_warn: 0.6
+  section_open_len_intervals: 4
+  section_open_match: 0.75
+  section_recall_pass: 0.5
+  section_recall_warn: 0.25
+  repeat_coverage_pass: 0.3
+  repeat_coverage_warn: 0.15
+contrast:
+  verse_kinds:
+  - verse
+  chorus_kinds:
+  - chorus
+  min_pitch_lift_st: 2.0
+  warn_pitch_lift_st: 1.0
+  min_density_ratio: 1.0
+  warn_density_ratio: 0.9
+  wide_range_st: 18
+  extreme_range_st: 24
+  comfortable_peak_midi: null
+phrasing:
+  stiff_share_warn: 0.8
+  pickup_max_beats: 1.0
+preserve:
+  inner_rest_flag_beats: 0.5
+  inner_rest_lines_warn: 0.05
+  inner_rest_lines_fail: 0.25
+  max_line_seconds_warn: 8.0
+  max_line_seconds_fail: 10.0
+  max_line_notes_warn: 24
+  max_line_notes_fail: 30
+  min_line_gap_beats: 0.25
+compare:
+  timeline_tolerance_beats: 0.0
+

@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "melody-audit"
+version = "1.0.0"
+description = "Measure structural shortcomings in ABC melodies and verify revisions preserve what matters."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "melody_audit contributors"}]
+dependencies = []
+
+[project.optional-dependencies]
+yaml = ["PyYAML>=5"]
+
+[project.scripts]
+melody-audit = "melody_audit.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["melody_audit*"]
