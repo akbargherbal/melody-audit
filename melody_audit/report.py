@@ -10,19 +10,33 @@ from .checks.common import FAIL, INFO, PASS, SKIPPED, WAIVED, WARN
 _GROUP_ORDER = ["RHYTHM", "MOTIF", "CONTRAST", "PHRASING", "PRESERVE"]
 _STATUS_ORDER = {FAIL: 0, WARN: 1, WAIVED: 2, SKIPPED: 3, INFO: 4, PASS: 5}
 
+_LEGEND = (
+    "  how to read this: PASS = no shortcoming, WARN = borderline, FAIL = shortcoming present.\n"
+    "  flatness = PASS 1, WARN 0.5, FAIL 0 over the scored weakness checks; "
+    "higher is better (1.00 = all pass).\n"
+    "  preserve checks are hard constraints and are reported separately from flatness."
+)
+
+
+def _flatness_text(a: Analysis) -> str:
+    b = a.flatness_breakdown()
+    if b["value"] is None:
+        return "flatness n/a (no scored weakness checks applied)"
+    return (f"flatness {b['value']:.2f} / 1.00 (higher is better; "
+            f"{b['points']:.1f} of {b['checks']} scored weakness checks)")
+
 
 def _header(a: Analysis) -> str:
     m = a.melody
     origin = {"declared": "from K:", "inferred": f"inferred; K: says {m.key_text}",
               "given": "given"}[a.scale.origin]
-    flat = a.flatness()
-    flat_txt = "n/a" if flat is None else f"{flat:.2f}"
     return (f"{m.path}\n"
             f"  scale {a.scale.name} ({origin}) | {len(m.notes)} notes | {len(m.lines)} lines | "
-            f"tempo {m.tempo_bpm:g} bpm | voice {m.voice.vid} | flatness {flat_txt}")
+            f"tempo {m.tempo_bpm:g} bpm | voice {m.voice.vid}\n"
+            f"  {_flatness_text(a)}")
 
 
-def format_console(a: Analysis, detail: bool = False) -> str:
+def format_console(a: Analysis, detail: bool = False, legend: bool = True) -> str:
     out = [_header(a)]
     if a.melody.warnings:
         out.append("  warnings: " + "; ".join(a.melody.warnings))
@@ -43,11 +57,15 @@ def format_console(a: Analysis, detail: bool = False) -> str:
     out.append(f"  checks: {c[PASS]} PASS, {c[WARN]} WARN, {c[FAIL]} FAIL, "
                f"{c[WAIVED]} WAIVED, {c[SKIPPED]} SKIPPED, {c[INFO]} INFO")
     out.append(f"  constraints: {cc[PASS]} PASS, {cc[WARN]} WARN, {cc[FAIL]} FAIL")
+    if legend:
+        out.append("")
+        out.append(_LEGEND)
     return "\n".join(out)
 
 
 def format_console_many(analyses: Sequence[Analysis], detail: bool = False) -> str:
-    return "\n\n".join(format_console(a, detail=detail) for a in analyses)
+    body = [format_console(a, detail=detail, legend=False) for a in analyses]
+    return "\n\n".join(body) + "\n\n" + _LEGEND
 
 
 def _md_escape(text: str) -> str:
@@ -60,13 +78,20 @@ def format_markdown(analyses: Sequence[Analysis], detail: bool = False) -> str:
         m = a.melody
         origin = {"declared": "from K:", "inferred": f"inferred; K: says {m.key_text}",
                   "given": "given"}[a.scale.origin]
-        flat = a.flatness()
         out.append(f"## {m.path}")
         out.append("")
         out.append(f"- Scale: **{a.scale.name}** ({origin})")
         out.append(f"- Notes: {len(m.notes)}; lines: {len(m.lines)}; tempo: {m.tempo_bpm:g} bpm; "
                    f"voice: {m.voice.vid}")
-        out.append(f"- Flatness score: **{'n/a' if flat is None else f'{flat:.2f}'}**")
+        b = a.flatness_breakdown()
+        if b["value"] is None:
+            out.append("- Flatness: **n/a** (no scored weakness checks applied)")
+        else:
+            out.append(
+                f"- Flatness: **{b['value']:.2f} / 1.00** (higher is better) — "
+                f"{b['pass']} pass, {b['warn']} borderline, {b['fail']} fail "
+                f"across {b['checks']} scored weakness checks. "
+                f"PASS=1, WARN=0.5, FAIL=0; preserve checks are separate.")
         if m.warnings:
             out.append("- Warnings: " + "; ".join(m.warnings))
         out.append("")
@@ -84,6 +109,12 @@ def format_markdown(analyses: Sequence[Analysis], detail: bool = False) -> str:
                         out.append(f"- {line}")
                     out.append("")
     out.append("---")
+    out.append("")
+    out.append("**How to read the numbers.** `PASS` = no shortcoming, `WARN` = borderline, "
+               "`FAIL` = shortcoming present. Flatness is the share of scored weakness checks "
+               "passed (`PASS`=1, `WARN`=0.5, `FAIL`=0); **higher is better**, and `1.00` means "
+               "every scored check passed. Preserve checks are hard constraints and are listed "
+               "separately from flatness.")
     out.append("")
     out.append("Structural faults only. Plain notation does not capture ornaments or pitch bends; "
                "listen as well.")
@@ -109,7 +140,9 @@ def format_comparison(cmp, detail: bool = False) -> str:  # noqa: A002 - small C
     fb, fa = b.flatness(), a.flatness()
     out.append(f"  flatness  {('n/a' if fb is None else f'{fb:.2f}')} -> "
                f"{('n/a' if fa is None else f'{fa:.2f}')}"
-               + ("" if fb is None or fa is None else f"  (delta {fa - fb:+.2f})"))
+               + ("" if fb is None or fa is None else f"  (delta {fa - fb:+.2f}; higher is better)"))
+    out.append("  flatness = pass rate over the scored weakness checks (PASS=1, WARN=0.5, "
+               "FAIL=0); preserve constraints are listed below.")
     out.append(f"  lines     {len(b.melody.lines)} -> {len(a.melody.lines)}"
                + ("  (fixed boundaries)" if cmp.used_fixed else "  (auto boundaries)"))
     out.append("")
@@ -156,7 +189,8 @@ def format_comparison(cmp, detail: bool = False) -> str:  # noqa: A002 - small C
         out.append("  RESULT: REGRESSED - the revision is not measurably better than the original")
     else:
         out.append("  RESULT: OK - preserve constraints held"
-                   + ("" if fb is None or fa is None else f"; flatness {fa - fb:+.2f}"))
+                   + ("" if fb is None or fa is None
+                      else f"; flatness {fa - fb:+.2f} (higher is better)"))
     return "\n".join(out)
 
 
@@ -173,6 +207,7 @@ def comparison_to_dict(cmp) -> Dict[str, Any]:  # noqa: A002
         "regressed": cmp.regressed,
         "flatness_delta": (None if cmp.before.flatness() is None or cmp.after.flatness() is None
                            else cmp.after.flatness() - cmp.before.flatness()),
+        "flatness_higher_is_better": True,
     }
 
 

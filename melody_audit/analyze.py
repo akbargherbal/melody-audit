@@ -26,15 +26,39 @@ class Analysis:
     cfg: Dict[str, Any]
 
     # ---- summaries -----------------------------------------------------------------
-    def flatness(self) -> Optional[float]:
-        """Share of applicable weakness checks passed (PASS=1, WARN=0.5, FAIL=0). None if nothing applies."""
-        pts, n = 0.0, 0
+    def flatness_breakdown(self) -> Dict[str, Any]:
+        """The scored weakness checks behind the flatness number.
+
+        Flatness is a **pass rate**, not a "how flat" measure: higher is better.
+        PASS counts 1, WARN 0.5, FAIL 0.  Optional, skipped and waived checks are
+        excluded from the denominator, and the preserve/constraint checks are not
+        part of this number.
+        """
+        counts = {PASS: 0, WARN: 0, FAIL: 0}
+        n = 0
         for r in self.results:
             if r.kind != "weakness" or r.status in (SKIPPED, WAIVED, INFO):
                 continue
             n += 1
-            pts += {PASS: 1.0, WARN: 0.5, FAIL: 0.0}[r.status]
-        return pts / n if n else None
+            counts[r.status] = counts.get(r.status, 0) + 1
+        points = counts[PASS] + 0.5 * counts[WARN]
+        return {
+            "value": points / n if n else None,
+            "points": points,
+            "checks": n,
+            "pass": counts[PASS],
+            "warn": counts[WARN],
+            "fail": counts[FAIL],
+            "higher_is_better": True,
+            "definition": "share of scored weakness checks passed: PASS=1, WARN=0.5, FAIL=0",
+        }
+
+    def flatness(self) -> Optional[float]:
+        """Share of applicable weakness checks passed (PASS=1, WARN=0.5, FAIL=0).
+
+        Higher is better; 1.0 means every scored weakness check passed.
+        """
+        return self.flatness_breakdown()["value"]
 
     def counts(self, kind: Optional[str] = None) -> Dict[str, int]:
         c = {PASS: 0, WARN: 0, FAIL: 0, SKIPPED: 0, WAIVED: 0, INFO: 0}
@@ -53,6 +77,7 @@ class Analysis:
             "voice": m.voice.vid, "notes": len(m.notes), "lines": len(m.lines),
             "scale": {"name": self.scale.name, "origin": self.scale.origin},
             "flatness_score": self.flatness(),
+            "flatness": self.flatness_breakdown(),
             "counts": self.counts(), "constraint_counts": self.counts("constraint"),
             "warnings": m.warnings, "results": [r.to_dict() for r in self.results],
         }

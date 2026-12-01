@@ -68,12 +68,29 @@ Each check returns one of:
 | `SKIPPED` | the input lacks what the check needs (for example, no lyrics) |
 | `INFO` | diagnostic detail, not a grade |
 
-The **flatness score** is the fraction of applicable weakness checks passed,
-counting `PASS` as 1, `WARN` as 0.5, `FAIL` as 0.  It is deliberately a summary
-of detectable faults, not a claim about how the melody sounds.
+The **flatness score** is a **pass rate, not a "how flat" measure**: higher is
+better.  It is the share of scored weakness checks that pass, counting `PASS`
+as 1, `WARN` as 0.5, `FAIL` as 0:
 
-Preserve checks are reported separately.  A `FAIL` there means the melody (or
-the revision) breaks a hard constraint.
+```
+flatness = (PASS + 0.5 × WARN) / (PASS + WARN + FAIL)
+```
+
+So `0.65` means about two thirds of the scored weakness checks pass, `1.00`
+means every one passes, and `0.00` means every one fails.  The report prints the
+raw points and denominator too, for example:
+
+```
+flatness 0.65 / 1.00 (higher is better; 6.5 of 10 scored weakness checks)
+```
+
+`SKIPPED`, `WAIVED` and `INFO` checks are left out of the denominator, so the
+number is a rate rather than a raw count.  It is deliberately a summary of
+detectable faults, not a claim about how the melody sounds.
+
+Preserve checks are reported separately and are **not** part of the flatness
+number.  A `FAIL` there means the melody (or the revision) breaks a hard
+constraint, so a score can have high flatness and still fail preserve.
 
 Exit codes:
 
@@ -237,7 +254,7 @@ python calibrate.py samples/ --csv > metrics.csv
 The thresholds in `config.yaml` were chosen to separate the five bundled
 samples, which show a clear ordering:
 
-| Score | Flatness | Main findings |
+| Score | Flatness (higher is better) | Main findings |
 |---|---|---|
 | `score_2039129288` | 0.65 | mixed rhythm, but weak line endings, no recurring idea, inner rests |
 | `score_323232323` | 0.55 | mixed rhythm, weak line endings, no recurring idea |
@@ -246,7 +263,9 @@ samples, which show a clear ordering:
 | `score_77898789877` | 0.30 | 77% one note length, no line-final holds, plain scale-run hook |
 
 Use your own labelled set to move the bands into the gap between "good" and
-"flat".  Do not treat the flatness score as an absolute grade.
+"flat".  Do not treat the flatness score as an absolute grade: it is a pass
+rate over the detectable checks, and a higher number means fewer of the
+shortcomings in `melody_feedback_advice.md` are present.
 
 ## Limits
 
