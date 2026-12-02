@@ -15,6 +15,7 @@ from .paths import (InputFile, collect_abc_files, normalize_user_path,
                     unique_report_path, write_text)
 from .report import (format_comparison, format_comparison_json, format_console_many,
                      format_json, format_markdown)
+from .scoring import build_profile_from_analyses, save_profile
 
 
 class UsageError(Exception):
@@ -183,6 +184,34 @@ def _cmd_config(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_profile(args: argparse.Namespace) -> int:
+    """Build a reference profile from a directory of liked scores."""
+    cfg = _load_cfg(args)
+    items, errors = collect_abc_files([args.path], recursive=args.recursive)
+    for problem in errors:
+        print(f"error: {problem}", file=sys.stderr)
+    analyses: List[Analysis] = []
+    for item in items:
+        try:
+            analyses.append(analyze_file(str(item.path), cfg=cfg, voice=args.voice,
+                                         scale_spec=args.scale))
+        except Exception as exc:  # noqa: BLE001
+            print(f"error: {item.path}: {exc}", file=sys.stderr)
+    if not analyses:
+        print("error: no ABC files found", file=sys.stderr)
+        return 2
+    profile = build_profile_from_analyses(analyses, source=args.path,
+                                          validated=args.validated)
+    if args.output:
+        out = normalize_user_path(args.output)
+        save_profile(profile, out)
+        print(f"wrote profile for {len(analyses)} file(s) to {out}", file=sys.stderr)
+    else:
+        import json
+        print(json.dumps(profile, indent=2, ensure_ascii=False))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="melody_audit",
@@ -229,6 +258,17 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(l)
     l.set_defaults(func=_cmd_lines)
 
+    pr = sub.add_parser("profile", help="build a liked reference profile (v2)")
+    pr.add_argument("path", metavar="DIR", help="directory of liked *.abc files")
+    pr.add_argument("-r", "--recursive", action="store_true",
+                    help="descend into sub-directories")
+    pr.add_argument("-o", "--output", metavar="FILE",
+                    help="write the profile JSON to FILE (default: stdout)")
+    pr.add_argument("--validated", action="store_true",
+                    help="mark the profile VALIDATED (only after the Phase 4 test passes)")
+    _add_common(pr)
+    pr.set_defaults(func=_cmd_profile)
+
     cfg = sub.add_parser("config", help="print the default configuration")
     cfg.set_defaults(func=_cmd_config)
     return p
@@ -250,7 +290,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
     # Convenience: `melody_audit song.abc` means `analyze song.abc`.
-    if argv and argv[0] not in ("analyze", "compare", "lines", "config") and not argv[0].startswith("-"):
+    if argv and argv[0] not in ("analyze", "compare", "lines", "config", "profile") and not argv[0].startswith("-"):
         argv = ["analyze"] + argv
     args = parser.parse_args(argv)
     if not getattr(args, "command", None):

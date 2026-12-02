@@ -21,13 +21,20 @@ class Result:
     summary: str
     metrics: Dict[str, Any] = field(default_factory=dict)
     detail: List[str] = field(default_factory=list)
+    # Deprecated in v2: kept for one release so existing JSON consumers still
+    # see the old grouping.  ``role`` is authoritative.
     # "weakness"  : one of the four shortcomings (counts toward the flatness score)
     # "optional"  : polish item, can warn but never fail
     # "constraint": must be preserved ("what to preserve")
     kind: str = "weakness"
+    # v2 role.  ``score`` counts toward the legacy flatness number, ``guard`` is
+    # a hard invariant (compare mode), ``info`` is a diagnostic with a liked
+    # reference range and never counts toward a score.
+    role: str = "info"
 
     def to_dict(self) -> Dict[str, Any]:
-        return {"group": self.group, "name": self.name, "status": self.status, "kind": self.kind,
+        return {"group": self.group, "name": self.name, "status": self.status,
+                "kind": self.kind, "role": self.role,
                 "summary": self.summary, "metrics": self.metrics, "detail": self.detail}
 
 
@@ -68,6 +75,19 @@ def median(xs: Sequence[float]) -> float:
         return 0.0
     mid = n // 2
     return float(s[mid]) if n % 2 else (float(s[mid - 1]) + float(s[mid])) / 2.0
+
+
+def percentile(xs: Sequence[float], q: float) -> float:
+    """Linear-interpolated percentile (q in 0..1); 0.0 for an empty sequence."""
+    s = sorted(float(x) for x in xs)
+    if not s:
+        return 0.0
+    if len(s) == 1:
+        return s[0]
+    pos = (len(s) - 1) * q
+    lo = int(pos)
+    hi = min(lo + 1, len(s) - 1)
+    return s[lo] + (s[hi] - s[lo]) * (pos - lo)
 
 
 def mean(xs: Sequence[float]) -> float:

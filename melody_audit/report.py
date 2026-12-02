@@ -2,28 +2,48 @@
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from typing import Any, Dict, List, Optional, Sequence
 
 from .analyze import Analysis
 from .checks.common import FAIL, INFO, PASS, SKIPPED, WAIVED, WARN
+from .reference import check_reference
+from .scoring import load_profile
 
 _GROUP_ORDER = ["RHYTHM", "MOTIF", "CONTRAST", "PHRASING", "PRESERVE"]
 _STATUS_ORDER = {FAIL: 0, WARN: 1, WAIVED: 2, SKIPPED: 3, INFO: 4, PASS: 5}
 
 _LEGEND = (
     "  how to read this: PASS = no shortcoming, WARN = borderline, FAIL = shortcoming present.\n"
-    "  flatness = PASS 1, WARN 0.5, FAIL 0 over the scored weakness checks; "
-    "higher is better (1.00 = all pass).\n"
+    "  role=score checks (the legacy scored weakness checks) feed the flatness number\n"
+    "  (PASS 1, WARN 0.5, FAIL 0; higher is better).\n"
+    "  role=guard checks are hard invariants, role=info checks are diagnostics and never score.\n"
+    "  fit = resemblance to the liked envelope; it is UNVALIDATED until Phase 4 passes.\n"
     "  preserve checks are hard constraints and are reported separately from flatness."
 )
+
+
+@lru_cache(maxsize=1)
+def _profile() -> Optional[Dict[str, Any]]:
+    return load_profile()
 
 
 def _flatness_text(a: Analysis) -> str:
     b = a.flatness_breakdown()
     if b["value"] is None:
-        return "flatness n/a (no scored weakness checks applied)"
-    return (f"flatness {b['value']:.2f} / 1.00 (higher is better; "
-            f"{b['points']:.1f} of {b['checks']} scored weakness checks)")
+        return "flatness n/a (no role=score checks applied; deprecated)"
+    return (f"flatness {b['value']:.2f} / 1.00 (deprecated; "
+            f"{b['points']:.1f} of {b['checks']} role=score checks)")
+
+
+def _fit_text(a: Analysis) -> str:
+    if a.fit is None:
+        return "fit n/a (no reference profile); score_validated: false"
+    status = "VALIDATED" if a.fit.get("validated") else "UNVALIDATED"
+    loo = " leave-one-out" if a.fit.get("leave_one_out") else ""
+    return (f"fit {a.fit['fit_score']:.2f} / 1.00 [{status}{loo}] "
+            f"(resemblance to liked; not a quality grade); "
+            f"score_validated: {str(bool(a.fit.get('validated'))).lower()}")
 
 
 def _header(a: Analysis) -> str:
@@ -33,7 +53,13 @@ def _header(a: Analysis) -> str:
     return (f"{m.path}\n"
             f"  scale {a.scale.name} ({origin}) | {len(m.notes)} notes | {len(m.lines)} lines | "
             f"tempo {m.tempo_bpm:g} bpm | voice {m.voice.vid}\n"
-            f"  {_flatness_text(a)}")
+            f"  {_flatness_text(a)}\n"
+            f"  {_fit_text(a)}")
+
+
+def _ref_suffix(name: str) -> str:
+    text = check_reference(_profile(), name)
+    return f"  [{text}]" if text else ""
 
 
 def format_console(a: Analysis, detail: bool = False, legend: bool = True) -> str:
@@ -47,16 +73,16 @@ def format_console(a: Analysis, detail: bool = False, legend: bool = True) -> st
             continue
         out.append(f"  {group}")
         for r in rows:
-            out.append(f"    {r.status:<7} {r.name:<42} {r.summary}")
+            out.append(f"    {r.status:<7} {r.name:<42} {r.summary}{_ref_suffix(r.name)}")
             if detail:
                 for line in r.detail:
                     out.append(f"            - {line}")
     c = a.counts()
-    cc = a.counts("constraint")
+    cc = a.counts(role="guard")
     out.append("")
     out.append(f"  checks: {c[PASS]} PASS, {c[WARN]} WARN, {c[FAIL]} FAIL, "
                f"{c[WAIVED]} WAIVED, {c[SKIPPED]} SKIPPED, {c[INFO]} INFO")
-    out.append(f"  constraints: {cc[PASS]} PASS, {cc[WARN]} WARN, {cc[FAIL]} FAIL")
+    out.append(f"  guards: {cc[PASS]} PASS, {cc[WARN]} WARN, {cc[FAIL]} FAIL")
     if legend:
         out.append("")
         out.append(_LEGEND)
@@ -85,20 +111,29 @@ def format_markdown(analyses: Sequence[Analysis], detail: bool = False) -> str:
                    f"voice: {m.voice.vid}")
         b = a.flatness_breakdown()
         if b["value"] is None:
-            out.append("- Flatness: **n/a** (no scored weakness checks applied)")
+            out.append("- Flatness: **n/a** (no scored weakness checks applied; deprecated)")
         else:
             out.append(
-                f"- Flatness: **{b['value']:.2f} / 1.00** (higher is better) — "
+                f"- Flatness: **{b['value']:.2f} / 1.00** (deprecated; higher is better) — "
                 f"{b['pass']} pass, {b['warn']} borderline, {b['fail']} fail "
                 f"across {b['checks']} scored weakness checks. "
                 f"PASS=1, WARN=0.5, FAIL=0; preserve checks are separate.")
+        if a.fit is None:
+            out.append("- Fit: **n/a** (no reference profile); `score_validated: false`")
+        else:
+            status = "VALIDATED" if a.fit.get("validated") else "UNVALIDATED"
+            out.append(f"- Fit: **{a.fit['fit_score']:.2f} / 1.00** [{status}] — resemblance "
+                       f"to the liked envelope, not a quality grade; "
+                       f"`score_validated: {str(bool(a.fit.get('validated'))).lower()}`")
         if m.warnings:
             out.append("- Warnings: " + "; ".join(m.warnings))
         out.append("")
-        out.append("| Group | Status | Check | Result |")
-        out.append("|---|---|---|---|")
+        out.append("| Group | Status | Role | Check | Result | Liked range |")
+        out.append("|---|---|---|---|---|---|")
         for r in a.results:
-            out.append(f"| {r.group} | {r.status} | {_md_escape(r.name)} | {_md_escape(r.summary)} |")
+            ref = check_reference(_profile(), r.name) or ""
+            out.append(f"| {r.group} | {r.status} | {r.role} | {_md_escape(r.name)} | "
+                       f"{_md_escape(r.summary)} | {_md_escape(ref)} |")
         out.append("")
         if detail:
             for r in a.results:
@@ -113,8 +148,13 @@ def format_markdown(analyses: Sequence[Analysis], detail: bool = False) -> str:
     out.append("**How to read the numbers.** `PASS` = no shortcoming, `WARN` = borderline, "
                "`FAIL` = shortcoming present. Flatness is the share of scored weakness checks "
                "passed (`PASS`=1, `WARN`=0.5, `FAIL`=0); **higher is better**, and `1.00` means "
-               "every scored check passed. Preserve checks are hard constraints and are listed "
+               "every scored check passed. It is deprecated in v2. `fit` measures resemblance "
+               "to the liked envelope and is **UNVALIDATED** until the Phase 4 acceptance test "
+               "passes; do not optimise it. Preserve checks are hard constraints and are listed "
                "separately from flatness.")
+    out.append("")
+    out.append("The **Liked range** column is the min-max and median over the 16 liked "
+               "calibration scores; a value far outside it is a warning, not a grade.")
     out.append("")
     out.append("Structural faults only. Plain notation does not capture ornaments or pitch bends; "
                "listen as well.")
@@ -145,8 +185,14 @@ def format_comparison(cmp, detail: bool = False) -> str:  # noqa: A002 - small C
     out.append(f"  flatness  {('n/a' if fb is None else f'{fb:.2f}')} -> "
                f"{('n/a' if fa is None else f'{fa:.2f}')}"
                + ("" if fb is None or fa is None else f"  (delta {fa - fb:+.2f}; higher is better)"))
-    out.append("  flatness = pass rate over the scored weakness checks (PASS=1, WARN=0.5, "
+    out.append("  flatness = deprecated pass rate over the role=score checks (PASS=1, WARN=0.5, "
                "FAIL=0); preserve constraints are listed below.")
+    ffb = None if b.fit is None else b.fit.get("fit_score")
+    ffa = None if a.fit is None else a.fit.get("fit_score")
+    out.append(f"  fit       {('n/a' if ffb is None else f'{ffb:.2f}')} -> "
+               f"{('n/a' if ffa is None else f'{ffa:.2f}')}"
+               + ("" if ffb is None or ffa is None else f"  (delta {ffa - ffb:+.2f})")
+               + "  [UNVALIDATED: resemblance, not quality]")
     out.append(f"  lines     {len(b.melody.lines)} -> {len(a.melody.lines)}"
                + ("  (fixed boundaries)" if cmp.used_fixed else "  (auto boundaries)"))
     out.append("")
@@ -212,6 +258,10 @@ def comparison_to_dict(cmp) -> Dict[str, Any]:  # noqa: A002
         "flatness_delta": (None if cmp.before.flatness() is None or cmp.after.flatness() is None
                            else cmp.after.flatness() - cmp.before.flatness()),
         "flatness_higher_is_better": True,
+        "flatness_deprecated": True,
+        "fit_delta": (None if cmp.before.fit is None or cmp.after.fit is None
+                      else cmp.after.fit["fit_score"] - cmp.before.fit["fit_score"]),
+        "score_validated": bool(cmp.after.fit and cmp.after.fit.get("validated")),
     }
 
 

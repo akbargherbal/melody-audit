@@ -22,6 +22,7 @@ from .analyze import Analysis, analyze_melody, resolve_scale
 from .checks.common import FAIL, PASS, PRESERVE, WARN, Result, skipped
 from .config import load_config
 from .model import Melody
+from .scoring import load_profile, score_analysis
 from .segment import line_ranges
 
 
@@ -162,14 +163,20 @@ def compare_files(before_path: str, after_path: str,
     cfg = cfg or load_config()
     bm = parse_abc_file(before_path, voice=voice)
     am = parse_abc_file(after_path, voice=voice)
-    before = analyze_melody(bm, cfg, scale_spec)
+    profile = load_profile()
+    before = analyze_melody(bm, cfg, scale_spec, profile=profile)
+    if profile:
+        before.fit = score_analysis(before, profile, path=before_path)
 
     ranges = line_ranges(bm)
     used_fixed = (not auto_after) and len(bm.notes) == len(am.notes)
     if used_fixed:
-        after = analyze_melody(am, cfg, scale_spec, scale=before.scale, fixed_ranges=ranges)
+        after = analyze_melody(am, cfg, scale_spec, scale=before.scale, fixed_ranges=ranges,
+                               profile=profile)
     else:
-        after = analyze_melody(am, cfg, scale_spec, scale=before.scale)
+        after = analyze_melody(am, cfg, scale_spec, scale=before.scale, profile=profile)
+    if profile:
+        after.fit = score_analysis(after, profile, path=after_path)
 
     inv = _check_invariants(before, after, cfg, scale_spec)
     return Comparison(before=before, after=after, invariants=inv,

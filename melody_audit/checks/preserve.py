@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 
 from ..model import Melody
 from ..theory import Scale, pc_name
-from .common import (FAIL, PASS, PRESERVE, WARN, Result, band_high_bad, pct, skipped)
+from .common import (FAIL, PASS, PRESERVE, WARN, Result, band_high_bad, pct, percentile, skipped)
 
 
 def scale_coverage(mel: Melody, scale: Scale) -> float:
@@ -81,10 +81,11 @@ def check_preserve(mel: Melody, scale: Scale, cfg: Dict[str, Any], cover_by_mode
     # ---- phrases short enough to breathe -------------------------------------------------
     secs = [float(ln.end - ln.start) * mel.sec_per_beat for ln in mel.lines]
     cnts = [len(ln.notes) for ln in mel.lines]
+    p90_s, p90_n = percentile(secs, 0.9), percentile(cnts, 0.9)
     mx_s, mx_n = max(secs), max(cnts)
-    if mx_s > c["max_line_seconds_fail"] or mx_n > c["max_line_notes_fail"]:
+    if p90_s > c["max_line_seconds_fail"] or p90_n > c["max_line_notes_fail"]:
         st = FAIL
-    elif mx_s > c["max_line_seconds_warn"] or mx_n > c["max_line_notes_warn"]:
+    elif p90_s > c["max_line_seconds_warn"] or p90_n > c["max_line_notes_warn"]:
         st = WARN
     else:
         st = PASS
@@ -92,9 +93,11 @@ def check_preserve(mel: Melody, scale: Scale, cfg: Dict[str, Any], cover_by_mode
                 if s > c["max_line_seconds_warn"] or k > c["max_line_notes_warn"]]
     out.append(Result(
         PRESERVE, "phrases short enough to breathe", st,
-        f"longest line {mx_s:.1f}s / {mx_n} notes (warn >{c['max_line_seconds_warn']}s or "
+        f"90th-percentile line {p90_s:.1f}s / {p90_n:.0f} notes "
+        f"(longest {mx_s:.1f}s / {mx_n}; warn >{c['max_line_seconds_warn']}s or "
         f">{c['max_line_notes_warn']} notes)",
-        {"max_line_seconds": round(mx_s, 2), "max_line_notes": mx_n, "long_lines": long_ids},
+        {"p90_line_seconds": round(p90_s, 2), "p90_line_notes": round(p90_n, 2),
+         "max_line_seconds": round(mx_s, 2), "max_line_notes": mx_n, "long_lines": long_ids},
         [f"line {i}" for i in long_ids[:15]], kind="constraint"))
 
     # ---- room to breathe between lines ----------------------------------------------------

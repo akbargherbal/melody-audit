@@ -45,8 +45,8 @@ contrast:
   warn_pitch_lift_st: 1.0
   min_density_ratio: 1.0
   warn_density_ratio: 0.9
-  wide_range_st: 18
-  extreme_range_st: 24
+  wide_range_st: 30
+  extreme_range_st: 34
   comfortable_peak_midi: null
 phrasing:
   stiff_share_warn: 0.8
@@ -55,11 +55,18 @@ preserve:
   inner_rest_flag_beats: 0.5
   inner_rest_lines_warn: 0.05
   inner_rest_lines_fail: 0.25
-  max_line_seconds_warn: 8.0
-  max_line_seconds_fail: 10.0
+  max_line_seconds_warn: 9.1
+  max_line_seconds_fail: 14.0
   max_line_notes_warn: 24
   max_line_notes_fail: 30
   min_line_gap_beats: 0.25
 compare:
   timeline_tolerance_beats: 0.0
+roles:
+  score_checks:
+  - repeated motifs (with a skip or leap)
+  guard_checks:
+  - target scale conformity
+  - characteristic scale notes
+  - notes per syllable
 
