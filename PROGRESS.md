@@ -57,7 +57,7 @@ Resume from this file and `git log` alone. The working branch is `v2-fixes`
 
 ## Next exact step
 
-1. Run `python -m unittest discover -s tests` (currently 118 tests).
+1. Run `python -m unittest discover -s tests` (currently 119 tests).
 2. Commit and push this checkpoint.
 3. Wait for the user's same-lyric rating set, then fill `validation/labels.csv`
    and run `python -m melody_audit validate validation/labels.csv --write`.

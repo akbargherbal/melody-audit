@@ -40,6 +40,19 @@ LIKED_FEATURES = {
     "length_entropy": (1.027, 1.291, 1.920),
 }
 
+# Weak feature envelope, min / median / max, rounded to 3 places.
+WEAK_FEATURES = {
+    "repeat_ratio": (0.016, 0.027, 0.061),
+    "step_ratio": (0.817, 0.862, 0.903),
+    "downbeat_start_share": (1.000, 1.000, 1.000),
+    "short_mid_line_rests": (0.000, 0.000, 0.000),
+    "line_end_rest_or_hold": (0.929, 0.964, 1.000),
+    "notes_per_second": (2.197, 2.207, 2.330),
+    "dominant_length_share": (0.305, 0.387, 0.440),
+    "leap_ratio": (0.020, 0.040, 0.045),
+    "length_entropy": (1.701, 1.828, 2.315),
+}
+
 # Status counts from the current checks: PASS / WARN / FAIL / WAIVED / SKIPPED / INFO.
 # These are the section-2 table after the Phase 1 recalibration of the two
 # preserve limits (phrases short enough, singable range).  The score check is
@@ -96,6 +109,15 @@ class FeatureReferenceTests(unittest.TestCase):
     def test_liked_feature_envelope(self):
         rows = [feature_values(a.melody) for a in _analyses("liked")]
         for key, (lo, med, hi) in LIKED_FEATURES.items():
+            vals = [r[key] for r in rows]
+            with self.subTest(feature=key):
+                self.assertAlmostEqual(min(vals), lo, places=2)
+                self.assertAlmostEqual(statistics.median(vals), med, places=2)
+                self.assertAlmostEqual(max(vals), hi, places=2)
+
+    def test_weak_feature_envelope(self):
+        rows = [feature_values(a.melody) for a in _analyses("weak")]
+        for key, (lo, med, hi) in WEAK_FEATURES.items():
             vals = [r[key] for r in rows]
             with self.subTest(feature=key):
                 self.assertAlmostEqual(min(vals), lo, places=2)
