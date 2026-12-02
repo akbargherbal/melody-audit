@@ -10,10 +10,10 @@ Resume from this file and `git log` alone. The working branch is `v2-fixes`
 |---|---|---|
 | 0. Freeze the evidence | **done** | `0203bea` |
 | 1. Triage | **done** | this commit |
-| 2. Candidate features | **done** (module, reference table, robustness tests, triage note) | this commit |
-| 3. Scoring | **done** (`scoring.py`, `profile` CLI, LOO, `fit_score` in reports/JSON) | this commit |
-| 4. Validation set + acceptance test | **harness done; acceptance blocked on data** (`validate`, fixed criteria, gate; `labels.csv` is header-only) | this commit |
-| 5. Relative constraints + advice | **done** (relative compare invariants, absolute preserve rules demoted, advice rewritten) | this commit |
+| 2. Candidate features | **done except segmentation sensitivity** (module, reference table, robustness tests, triage note) | `8f59288` |
+| 3. Scoring | **done** (`scoring.py`, `profile` CLI, LOO, `fit_score` in reports/JSON) | `090d850` |
+| 4. Validation set + acceptance test | **harness done; acceptance blocked on data** (`validate`, fixed criteria, gate; `labels.csv` is header-only) | `090d850`, `1859f79` |
+| 5. Relative constraints + advice | **done** (relative compare invariants, absolute preserve rules demoted, advice rewritten) | `090d850` |
 
 ## Decisions so far
 
@@ -57,8 +57,11 @@ Resume from this file and `git log` alone. The working branch is `v2-fixes`
 
 ## Next exact step
 
-1. Run `python -m unittest discover -s tests` (currently 119 tests).
-2. Commit and push this checkpoint.
+1. Plan checkboxes are updated in `docs/PLAN_melody_audit_v2.md`; merge
+   `v2-fixes` into `main` after the full suite passes.
+2. Remaining non-blocked work: test the reference table's sensitivity to the
+   segmentation settings (`segmentation.mode`, `line_break_beats`,
+   `max_line_notes`).
 3. Wait for the user's same-lyric rating set, then fill `validation/labels.csv`
    and run `python -m melody_audit validate validation/labels.csv --write`.
    Only a passing run may promote a feature or change the advice.

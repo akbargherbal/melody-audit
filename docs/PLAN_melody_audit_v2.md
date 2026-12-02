@@ -1,6 +1,17 @@
 # melody_audit v2: fix plan
 
-Status: draft for review. Based on the v1 feedback, the repo at `1e6a0a7`, the 22 ABC scores (16 liked, 6 weak) and the 22 reports you supplied.
+Status: implementation in progress. Based on the v1 feedback, the repo at `1e6a0a7`, the 22 ABC scores (16 liked, 6 weak) and the 22 reports you supplied.
+
+## Implementation status (updated 2026-12-02)
+
+- [x] **Phase 0 — freeze the evidence.** `calibration/`, `calibrate.py --csv`, `tests/test_reference.py`.
+- [x] **Phase 1 — triage.** Roles, liked ranges in reports, CI pass-rate test, recalibrated preserve limits.
+- [x] **Phase 2 — candidate features.** `melody_audit/features.py`, robustness tests, frozen liked/weak envelopes, `docs/FEATURE_TRIAGE.md`.
+- [ ] **Phase 2 leftover — segmentation sensitivity.** The reference table's sensitivity to `segmentation.mode` / `line_break_beats` is still untested (see section 7).
+- [x] **Phase 3 — scoring.** `melody_audit/scoring.py`, LOO envelope, `fit_score`, `profile` CLI, deprecated flatness.
+- [ ] **Phase 4 — validation and acceptance test.** Harness, fixed criteria and gate are done. The rated same-lyric data is **not supplied**, so the acceptance test has not run and `score_validated` remains `false`.
+- [x] **Phase 5 — relative constraints and advice.** Relative compare invariants and evidence-only advice are done; no unvalidated quality instruction remains.
+- [ ] **Remaining before a quality score can ship:** collect the Phase 4 data, run the acceptance test, then promote features/weights only if it passes.
 
 ## 0. Verification and headline findings
 
@@ -201,55 +212,57 @@ Sizes: S under half a day, M about a day, L multi-day.
 
 The session can end at its token limit without warning, and anything not pushed is lost. These rules apply to every phase.
 
-1. **Verify push access first.** Before any code change, create the working branch (`v2-fixes`, branched from `1e6a0a7`) and run `git push -u origin v2-fixes`. If authentication fails, stop and tell the user; do not continue with work that cannot be saved.
-2. **Commit and push at the end of each phase**, not at the end of the project. A phase is done only when the full test suite passes (`python -m unittest discover -s tests`, 76 tests at baseline plus any added) and the phase's "Done when" condition is met.
-3. **One commit per phase minimum, with the phase in the message**, for example `Phase 1: demote retired checks to info; add role field`. Push immediately after committing.
-4. **Checkpoint mid-phase for large phases** (Phases 2, 3 and 4). Push a work-in-progress commit (`WIP Phase 3: scoring.py profile build`) whenever a self-contained piece works, even if the phase is unfinished. WIP commits may leave tests failing, but the message must say so.
-5. **Keep a `PROGRESS.md` at the repo root** and update it in every commit: the phases completed, the one in progress, what is done within it, what is next, any decision made, and anything blocked on the user. A new session must be able to resume from this file and `git log` alone.
-6. **Never force-push or rewrite history** on the working branch, and never commit to `main` directly. Merge only after the user reviews.
-7. **Commit the data and fixtures** (`calibration/`, `labels.csv`, `golden_features.csv`). They are small text files and Phase 0 depends on them.
-8. **Before ending a session or when context is running low,** commit and push whatever exists, then update `PROGRESS.md` with the exact next step.
+- [x] **Verify push access first.** The working branch is `v2-fixes`. It was branched from `cf732cc` (the plan + 22 scores), not `1e6a0a7`, because the plan and score data are required. Push access was verified.
+- [x] **Commit and push at the end of each phase.** Phase 0-1 and Phase 2-5 checkpoints were pushed; the full suite passes.
+- [x] **One commit per phase minimum.** Phase 0/1 landed together; Phases 2-5 landed as one checkpoint plus follow-ups. Each phase is named in the history.
+- [ ] **Checkpoint mid-phase for large phases.** No separate WIP commits were made; Phases 2-5 were pushed as one checkpoint.
+- [x] **Keep `PROGRESS.md`.** It is updated in the repository and records the blocked Phase 4.
+- [x] **Never force-push or rewrite history; never commit to `main` directly.** All v2 work was committed on `v2-fixes`; `main` is merged only after review.
+- [x] **Commit the data and fixtures.** `calibration/`, `validation/labels.csv` (header-only template), and `reference/liked_profile.json` are committed.
+- [x] **Before ending a session, commit and push.** The working tree is clean and `v2-fixes` is pushed.
 
 ### Phase 0: freeze the evidence (S)
 
-- Add `calibration/` with the 22 ABC scores plus the original 5 (`selected_scores`: 2 good, 3 mediocre) and a `labels` file (liked, good, mediocre, weak; lyric and generator where known). Keep the 5 as the held-out group when choosing features; do not use them to tune thresholds.
-- Upgrade `calibrate.py` to emit every check metric plus the candidate features as CSV.
-- Add `tests/test_reference.py` with the current reference table, so any later change that alters it is deliberate. Include the three-tier sanity check as a non-gating regression test: median fit of liked/good must exceed mediocre, which must exceed weak.
-- **Done when:** one command reproduces the tables in sections 2 and 3.
+- [x] Add `calibration/` with the 22 ABC scores plus the original 5 (`selected_scores`: 2 good, 3 mediocre) and a `labels` file (liked, good, mediocre, weak; lyric and generator where known). Keep the 5 as the held-out group when choosing features; do not use them to tune thresholds.
+- [x] Upgrade `calibrate.py` to emit every check metric plus the candidate features as CSV.
+- [x] Add `tests/test_reference.py` with the current reference table, so any later change that alters it is deliberate. Include the three-tier sanity check as a non-gating regression test: median fit of liked/good must exceed mediocre, which must exceed weak.
+- [x] **Done when:** one command reproduces the tables in sections 2 and 3. `python calibrate.py calibration/liked calibration/weak --labels calibration/labels.csv --csv` does this.
 
 ### Phase 1: triage (M)
 
-- Add `role` to `checks/common.py::Result` (`score`, `guard`, `info`). Make `Analysis.flatness_breakdown` in `analyze.py` count only `score` results.
-- Move each check per the section 2 table (`checks/rhythm.py`, `motif.py`, `contrast.py`, `phrasing.py`, `preserve.py`); list the roles in `config.yaml` (`score_checks`).
-- Show the liked range beside every value in the report (`report.py`), so "fails on all liked scores" is visible at a glance.
-- Add a CI test (`tests/test_reference_pass_rates.py`): fail the build if any `score` check fails on at least 50% of the liked set or passes under 25%. This operationalises "test every check on rated scores before it counts".
-- Recalibrate "phrases short enough" and "singable range" from the liked distribution (robust statistic, not max).
-- **Done when:** the CI rule passes, and the retired checks no longer appear in the total.
+- [x] Add `role` to `checks/common.py::Result` (`score`, `guard`, `info`). Make `Analysis.flatness_breakdown` in `analyze.py` count only `score` results.
+- [x] Move each check per the section 2 table (`checks/rhythm.py`, `motif.py`, `contrast.py`, `phrasing.py`, `preserve.py`); list the roles in `config.yaml` (`score_checks`).
+- [x] Show the liked range beside every value in the report (`report.py`), so "fails on all liked scores" is visible at a glance.
+- [x] Add a CI test (`tests/test_reference_pass_rates.py`): fail the build if any `score` check fails on at least 50% of the liked set or passes under 25%. This operationalises "test every check on rated scores before it counts".
+- [x] Recalibrate "phrases short enough" and "singable range" from the liked distribution (robust statistic, not max).
+- [x] **Done when:** the CI rule passes, and the retired checks no longer appear in the total.
 
 ### Phase 2: candidate features (M)
 
-- New `melody_audit/features.py` with the definitions in section 3, each with a docstring stating the exact span (sounding span, interludes excluded), units (seconds, not beats) and edge cases.
-- Robustness test per feature: at least two defensible definitions; sign must not change.
-- Port the exploration (repeat/step ratio, downbeat share, short mid-line rests, density, line-end behaviour) into tests with expected ranges on the 22 files.
-- **Done when:** each candidate has a note: kept, dropped or info, with the reason.
+- [x] New `melody_audit/features.py` with the definitions in section 3, each with a docstring stating the exact span (sounding span, interludes excluded), units (seconds, not beats) and edge cases.
+- [x] Robustness test per feature: at least two defensible definitions; sign must not change.
+- [x] Port the exploration (repeat/step ratio, downbeat share, short mid-line rests, density, line-end behaviour) into tests with expected ranges on the 22 files.
+- [x] **Done when:** each candidate has a note: kept, dropped or info, with the reason. See `docs/FEATURE_TRIAGE.md`.
+- [ ] **Leftover from section 7:** test the reference table's sensitivity to `segmentation.mode`, `line_break_beats` and `max_line_notes`. This is not done, so the phase is not fully closed.
 
 ### Phase 3: scoring (M)
 
-- `scoring.py`: profile build, leave-one-out scoring, family weights, `fit_score` (section 4). Deprecate `flatness_score`.
-- New CLI: `python -m melody_audit profile calibration/liked/ -o reference/liked_profile.json`.
-- **Done when:** at least 90% of liked files are inside the band for each feature under leave-one-out, and the weak set falls outside the band on at least some features (sanity only, not a goal).
+- [x] `scoring.py`: profile build, leave-one-out scoring, family weights, `fit_score` (section 4). Deprecate `flatness_score`.
+- [x] New CLI: `python -m melody_audit profile calibration/liked/ -o reference/liked_profile.json`.
+- [x] **Done when:** at least 90% of liked files are inside the band for each feature under leave-one-out, and the weak set falls outside the band on at least some features (sanity only, not a goal). `tests/test_scoring.py` enforces this.
 
 ### Phase 4: validation set and acceptance test (L, mostly data collection)
 
-- Generate and rate the set (section 5), implement `validate`, fix the criteria in a committed file before looking at results.
-- Weights: only now, fit family weights on the dev lyrics (regularised; with this little data prefer equal weights or sign-only unless the evidence is clear).
-- **Done when:** the acceptance test passes on the held-out lyric, or the report states plainly that it did not.
+- [ ] Generate and rate the set (section 5). **Blocked on user data:** no same-lyric, varied-rating set has been supplied.
+- [x] Implement `validate` and fix the criteria in a committed file before looking at results. `melody_audit/validation.py`, `validation/criteria.json`, header-only `validation/labels.csv`, and `tests/test_validation.py` are committed.
+- [ ] Weights: only now, fit family weights on the dev lyrics (regularised; with this little data prefer equal weights or sign-only unless the evidence is clear). **Not started; cannot start without the data.**
+- [ ] **Done when:** the acceptance test passes on the held-out lyric, or the report states plainly that it did not. The gate currently reports `score_validated: false`; no acceptance run has been made.
 
 ### Phase 5: constraints and advice (S to M)
 
-- Make the preserve constraints **relative**, in `compare.py`: no new inner rests, no loss of notes or lines, scale unchanged. Absolute rules go.
-- Rewrite `melody_feedback_advice.md` and the generator instruction from evidence. Remove, until validated: "hold the final note of every line", "rests only at line ends", "start line 2 with the shape of line 1", "bring the opening shape back". Add only features that passed Phase 4.
-- **Done when:** every instruction in the advice file cites a check that passed validation.
+- [x] Make the preserve constraints **relative**, in `compare.py`: no new inner rests, no loss of notes or lines, scale unchanged. Absolute rules go.
+- [x] Rewrite `melody_feedback_advice.md` and the generator instruction from evidence. Remove, until validated: "hold the final note of every line", "rests only at line ends", "start line 2 with the shape of line 1", "bring the opening shape back". Add only features that passed Phase 4.
+- [x] **Done when:** every instruction in the advice file cites a check that passed validation. No quality instruction remains; the file lists only guards and relative invariants, explicitly labelled as not validated quality evidence. Full promotion of a melodic feature is still blocked by Phase 4.
 
 ## 7. Risks and open questions
 
