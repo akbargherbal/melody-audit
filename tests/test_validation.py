@@ -99,13 +99,14 @@ class GateTests(unittest.TestCase):
                 validation.LAST_RUN = old
 
     def test_gate_requires_matching_profile_code_and_criteria(self):
+        from melody_audit import __version__
         profile_path = default_profile_path()
         if profile_path is None:
             self.skipTest("no reference profile")
         current_profile = validation._sha256_file(profile_path)
         run = {
             "passed": True,
-            "code_version": "2.0.0",
+            "code_version": __version__,
             "profile_sha256": current_profile,
             "criteria_sha256": validation._sha256_file(validation.DEFAULT_CRITERIA),
         }
