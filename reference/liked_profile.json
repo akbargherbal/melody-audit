@@ -1,0 +1,583 @@
+{
+  "version": 2,
+  "created_from": "calibration/liked",
+  "validated": false,
+  "status": "UNVALIDATED",
+  "n_files": 16,
+  "band_sigma": 2.0,
+  "soft_cap": 3.0,
+  "scored_families": [
+    "pitch_motion"
+  ],
+  "family_weights": {
+    "pitch_motion": 1.0
+  },
+  "features": {
+    "repeat_ratio": {
+      "label": "repeat ratio",
+      "unit": "share of intervals",
+      "direction": "higher",
+      "family": "pitch_motion",
+      "role": "score",
+      "floor": 0.02,
+      "definition": "Share of consecutive-note intervals equal to 0 semitones, over all notes in the vocal voice in time order.",
+      "n": 16,
+      "median": 0.338274,
+      "mad": 0.021708,
+      "spread": 0.032184,
+      "min": 0.308176,
+      "p10": 0.312252,
+      "p90": 0.374862,
+      "max": 0.426573
+    },
+    "step_ratio": {
+      "label": "step ratio",
+      "unit": "share of intervals",
+      "direction": "lower",
+      "family": "pitch_motion",
+      "role": "score",
+      "floor": 0.02,
+      "definition": "Share of consecutive-note intervals whose absolute size is 1 or 2 semitones, over all notes in the vocal voice in time order.",
+      "n": 16,
+      "median": 0.497123,
+      "mad": 0.021193,
+      "spread": 0.03142,
+      "min": 0.387337,
+      "p10": 0.438937,
+      "p90": 0.546243,
+      "max": 0.566474
+    },
+    "downbeat_start_share": {
+      "label": "downbeat-start share",
+      "unit": "share of lines",
+      "direction": "lower",
+      "family": "line_start",
+      "role": "flag",
+      "floor": 0.02,
+      "definition": "Share of inferred lines whose first note starts exactly on a bar downbeat (offset_in_bar == 0).",
+      "n": 16,
+      "median": 0.749351,
+      "mad": 0.088923,
+      "spread": 0.131837,
+      "min": 0.419355,
+      "p10": 0.452534,
+      "p90": 0.877688,
+      "max": 0.966667
+    },
+    "short_mid_line_rests": {
+      "label": "short mid-line rests",
+      "unit": "rests per note",
+      "direction": "higher",
+      "family": "mid_rests",
+      "role": "flag",
+      "floor": 0.01,
+      "definition": "Rests strictly shorter than 1 beat whose onset and end lie inside the sounding span (first note onset to last note end), divided by the number of notes.  Long intro/interlude rests are excluded by the span and by the <1 beat limit.",
+      "n": 16,
+      "median": 0.086514,
+      "mad": 0.009853,
+      "spread": 0.014608,
+      "min": 0.053279,
+      "p10": 0.063334,
+      "p90": 0.108347,
+      "max": 0.132558
+    },
+    "line_end_rest_or_hold": {
+      "label": "line ends in rest or hold",
+      "unit": "share of lines",
+      "direction": "lower",
+      "family": "line_end",
+      "role": "flag",
+      "floor": 0.02,
+      "definition": "Share of lines whose last note is held (>= 1.5x the median duration of the other notes in the line), or that are followed by a rest of at least 0.5 beat before the next line (or the end of the melody).",
+      "n": 16,
+      "median": 0.382738,
+      "mad": 0.126522,
+      "spread": 0.187582,
+      "min": 0.066667,
+      "p10": 0.141667,
+      "p90": 0.645161,
+      "max": 0.828571
+    },
+    "notes_per_second": {
+      "label": "notes per second",
+      "unit": "notes/second",
+      "direction": "higher",
+      "family": "density",
+      "role": "info",
+      "floor": 0.05,
+      "definition": "Notes divided by sounding seconds.  Sounding seconds are the span from the first note onset to the last note end, minus rests of 2 beats or more (interludes).  Tempo comes from Q:.",
+      "n": 16,
+      "median": 2.581781,
+      "mad": 0.146552,
+      "spread": 0.217278,
+      "min": 2.251729,
+      "p10": 2.368648,
+      "p90": 2.776271,
+      "max": 2.85384
+    },
+    "dominant_length_share": {
+      "label": "dominant length share",
+      "unit": "share of notes",
+      "direction": "none",
+      "family": "rhythm_variety",
+      "role": "info",
+      "floor": 0.02,
+      "definition": "Share of notes having the single most common written duration.  The v1 check treated a high share as bad; the v2 data reverses that, so the feature is information only.",
+      "n": 16,
+      "median": 0.646784,
+      "mad": 0.071211,
+      "spread": 0.105577,
+      "min": 0.477237,
+      "p10": 0.513269,
+      "p90": 0.725988,
+      "max": 0.74023
+    },
+    "leap_ratio": {
+      "label": "leap ratio",
+      "unit": "share of intervals",
+      "direction": "higher",
+      "family": "leaps",
+      "role": "info",
+      "floor": 0.01,
+      "definition": "Share of consecutive-note intervals of 5 semitones or more, over all notes in the vocal voice in time order.",
+      "n": 16,
+      "median": 0.054206,
+      "mad": 0.014062,
+      "spread": 0.020848,
+      "min": 0.026012,
+      "p10": 0.033032,
+      "p90": 0.068438,
+      "max": 0.070764
+    },
+    "length_entropy": {
+      "label": "length entropy",
+      "unit": "bits",
+      "direction": "none",
+      "family": "rhythm_variety",
+      "role": "info",
+      "floor": 0.05,
+      "definition": "Shannon entropy in bits of the note-duration histogram over the whole vocal voice.",
+      "n": 16,
+      "median": 1.291257,
+      "mad": 0.091932,
+      "spread": 0.136299,
+      "min": 1.026974,
+      "p10": 1.164808,
+      "p90": 1.474233,
+      "max": 1.92005
+    }
+  },
+  "checks": {
+    "dominant note length": {
+      "metric": "share",
+      "label": "share of notes",
+      "unit": "share",
+      "n": 16,
+      "min": 0.477,
+      "median": 0.647,
+      "max": 0.74
+    },
+    "length variety (entropy)": {
+      "metric": "entropy_bits",
+      "label": "entropy",
+      "unit": "bits",
+      "n": 16,
+      "min": 1.027,
+      "median": 1.291,
+      "max": 1.92
+    },
+    "line-final hold": {
+      "metric": "share_missing",
+      "label": "lines without a hold",
+      "unit": "share",
+      "n": 16,
+      "min": 0.324,
+      "median": 0.6915,
+      "max": 0.929
+    },
+    "mixed lengths within lines": {
+      "metric": "mean_line_dominance",
+      "label": "mean line dominance",
+      "unit": "share",
+      "n": 16,
+      "min": 0.54,
+      "median": 0.676,
+      "max": 0.741
+    },
+    "verse line 2 echoes line 1": {
+      "metric": "mean_similarity",
+      "label": "line-2 similarity",
+      "unit": "similarity",
+      "n": 16,
+      "min": 0.226,
+      "median": 0.4665,
+      "max": 0.602
+    },
+    "opening shape returns in later sections": {
+      "metric": "__recall_share",
+      "label": "later sections recalled",
+      "unit": "share",
+      "n": 16,
+      "min": 0.0,
+      "median": 0.0,
+      "max": 0.5
+    },
+    "repeated motifs (with a skip or leap)": {
+      "metric": "coverage",
+      "label": "motif coverage",
+      "unit": "share",
+      "n": 16,
+      "min": 0.32,
+      "median": 0.4465,
+      "max": 0.559
+    },
+    "chorus sits above verse": {
+      "metric": "lift_st",
+      "label": "chorus lift",
+      "unit": "semitones",
+      "n": 16,
+      "min": -4.24,
+      "median": 2.675,
+      "max": 6.83
+    },
+    "chorus at least as busy as verse": {
+      "metric": "density_ratio",
+      "label": "chorus/verse density",
+      "unit": "ratio",
+      "n": 16,
+      "min": 0.807,
+      "median": 0.9805,
+      "max": 1.324
+    },
+    "phrases lead in (not always on the downbeat)": {
+      "metric": "downbeat_share",
+      "label": "downbeat starts",
+      "unit": "share",
+      "n": 16,
+      "min": 0.419,
+      "median": 0.749,
+      "max": 0.967
+    },
+    "longer notes on strong positions (stress proxy)": {
+      "metric": "ratio",
+      "label": "on-beat/off-beat length",
+      "unit": "ratio",
+      "n": 16,
+      "min": 1.071,
+      "median": 1.218,
+      "max": 1.425
+    },
+    "target scale conformity": {
+      "metric": "coverage",
+      "label": "scale coverage",
+      "unit": "share",
+      "n": 16,
+      "min": 0.9892,
+      "median": 1.0,
+      "max": 1.0
+    },
+    "rests only at line ends": {
+      "metric": "share",
+      "label": "lines with an inner rest",
+      "unit": "share",
+      "n": 16,
+      "min": 0.344,
+      "median": 0.696,
+      "max": 0.971
+    },
+    "phrases short enough to breathe": {
+      "metric": "p90_line_seconds",
+      "label": "90th-percentile line",
+      "unit": "s",
+      "n": 16,
+      "min": 5.56,
+      "median": 8.385,
+      "max": 10.0
+    },
+    "breathing room between lines": {
+      "metric": "__tight_share",
+      "label": "tight gaps",
+      "unit": "share",
+      "n": 16,
+      "min": 0.5333,
+      "median": 0.8018,
+      "max": 0.9714
+    },
+    "singable range": {
+      "metric": "range_st",
+      "label": "range",
+      "unit": "semitones",
+      "n": 16,
+      "min": 19.0,
+      "median": 24.0,
+      "max": 30.0
+    },
+    "most similar line pairs": {
+      "metric": "mean_pairwise",
+      "label": "mean pairwise similarity",
+      "unit": "similarity",
+      "n": 16,
+      "min": 0.318,
+      "median": 0.3555,
+      "max": 0.388
+    }
+  },
+  "reference_values": [
+    {
+      "file": "g01.abc",
+      "path": "calibration/liked/g01.abc",
+      "sha256": "be8edae6233a2aeb37b838d1decd86532c77883f3368daefc294ca198456a402",
+      "features": {
+        "repeat_ratio": 0.323689,
+        "step_ratio": 0.511754,
+        "downbeat_start_share": 0.65625,
+        "short_mid_line_rests": 0.119134,
+        "line_end_rest_or_hold": 0.375,
+        "notes_per_second": 2.491221,
+        "dominant_length_share": 0.718412,
+        "leap_ratio": 0.036166,
+        "length_entropy": 1.026974
+      }
+    },
+    {
+      "file": "g02.abc",
+      "path": "calibration/liked/g02.abc",
+      "sha256": "f856edce4069c88864f01e42412b91d0bf920d625f89d99198fbcfab208deb80",
+      "features": {
+        "repeat_ratio": 0.315029,
+        "step_ratio": 0.566474,
+        "downbeat_start_share": 0.727273,
+        "short_mid_line_rests": 0.072046,
+        "line_end_rest_or_hold": 0.5,
+        "notes_per_second": 2.583661,
+        "dominant_length_share": 0.717579,
+        "leap_ratio": 0.026012,
+        "length_entropy": 1.21104
+      }
+    },
+    {
+      "file": "g03.abc",
+      "path": "calibration/liked/g03.abc",
+      "sha256": "0294b93c7c398dab5994494101b9d99543bf016d82a249ced7d9fd8456a5fc54",
+      "features": {
+        "repeat_ratio": 0.365503,
+        "step_ratio": 0.472279,
+        "downbeat_start_share": 0.774194,
+        "short_mid_line_rests": 0.053279,
+        "line_end_rest_or_hold": 0.580645,
+        "notes_per_second": 2.63399,
+        "dominant_length_share": 0.709016,
+        "leap_ratio": 0.039014,
+        "length_entropy": 1.152615
+      }
+    },
+    {
+      "file": "g04.abc",
+      "path": "calibration/liked/g04.abc",
+      "sha256": "df6977f1cb6370abf6517cb27a80ae7f6fa016fc22465ec87d17b26c1f843569",
+      "features": {
+        "repeat_ratio": 0.38422,
+        "step_ratio": 0.476844,
+        "downbeat_start_share": 0.837838,
+        "short_mid_line_rests": 0.090753,
+        "line_end_rest_or_hold": 0.378378,
+        "notes_per_second": 2.368038,
+        "dominant_length_share": 0.532534,
+        "leap_ratio": 0.063465,
+        "length_entropy": 1.275442
+      }
+    },
+    {
+      "file": "g05.abc",
+      "path": "calibration/liked/g05.abc",
+      "sha256": "0bf242996d52ae499851ab6445f222da85d5d9ee0798c50dd07d05c955db60c8",
+      "features": {
+        "repeat_ratio": 0.337143,
+        "step_ratio": 0.525714,
+        "downbeat_start_share": 0.771429,
+        "short_mid_line_rests": 0.093156,
+        "line_end_rest_or_hold": 0.457143,
+        "notes_per_second": 2.749497,
+        "dominant_length_share": 0.695817,
+        "leap_ratio": 0.032381,
+        "length_entropy": 1.226091
+      }
+    },
+    {
+      "file": "g06.abc",
+      "path": "calibration/liked/g06.abc",
+      "sha256": "3cbef779d59b8f604617263532501a4a53b35de9585a8a3b9a631df4572a16c9",
+      "features": {
+        "repeat_ratio": 0.317073,
+        "step_ratio": 0.495935,
+        "downbeat_start_share": 0.8,
+        "short_mid_line_rests": 0.083784,
+        "line_end_rest_or_hold": 0.2,
+        "notes_per_second": 2.251729,
+        "dominant_length_share": 0.551351,
+        "leap_ratio": 0.067751,
+        "length_entropy": 1.307071
+      }
+    },
+    {
+      "file": "g07.abc",
+      "path": "calibration/liked/g07.abc",
+      "sha256": "cd0c4c2df00c37dd3902171006615a75fd9aa8446eb639ed5e56db2d1ec0e114",
+      "features": {
+        "repeat_ratio": 0.337838,
+        "step_ratio": 0.498311,
+        "downbeat_start_share": 0.485714,
+        "short_mid_line_rests": 0.091062,
+        "line_end_rest_or_hold": 0.828571,
+        "notes_per_second": 2.75814,
+        "dominant_length_share": 0.688027,
+        "leap_ratio": 0.0625,
+        "length_entropy": 1.353516
+      }
+    },
+    {
+      "file": "g08.abc",
+      "path": "calibration/liked/g08.abc",
+      "sha256": "08eaca606c5c234b4ce78d54d7c61c08d4fe79476555fc445a9599f6f1ca6337",
+      "features": {
+        "repeat_ratio": 0.33871,
+        "step_ratio": 0.518433,
+        "downbeat_start_share": 0.592593,
+        "short_mid_line_rests": 0.073563,
+        "line_end_rest_or_hold": 0.518519,
+        "notes_per_second": 2.579901,
+        "dominant_length_share": 0.74023,
+        "leap_ratio": 0.069124,
+        "length_entropy": 1.196233
+      }
+    },
+    {
+      "file": "g09.abc",
+      "path": "calibration/liked/g09.abc",
+      "sha256": "8c4ec79fb7eec086eeb7cb58fde09aa434d0a403db7488438a8cce05a5fe9121",
+      "features": {
+        "repeat_ratio": 0.363128,
+        "step_ratio": 0.387337,
+        "downbeat_start_share": 0.823529,
+        "short_mid_line_rests": 0.085502,
+        "line_end_rest_or_hold": 0.294118,
+        "notes_per_second": 2.38665,
+        "dominant_length_share": 0.622677,
+        "leap_ratio": 0.070764,
+        "length_entropy": 1.380098
+      }
+    },
+    {
+      "file": "g10.abc",
+      "path": "calibration/liked/g10.abc",
+      "sha256": "2b0867b834ddec526a3edcf63463dd77adca9463ba4634d315ee717353357a4e",
+      "features": {
+        "repeat_ratio": 0.322357,
+        "step_ratio": 0.518198,
+        "downbeat_start_share": 0.916667,
+        "short_mid_line_rests": 0.072664,
+        "line_end_rest_or_hold": 0.083333,
+        "notes_per_second": 2.456393,
+        "dominant_length_share": 0.622837,
+        "leap_ratio": 0.055459,
+        "length_entropy": 1.522314
+      }
+    },
+    {
+      "file": "g11.abc",
+      "path": "calibration/liked/g11.abc",
+      "sha256": "b931d1efab0d36f6424fa0e6fbad0ab552e99d4d8340eb9da00f46042c27e1fc",
+      "features": {
+        "repeat_ratio": 0.308176,
+        "step_ratio": 0.534591,
+        "downbeat_start_share": 0.722222,
+        "short_mid_line_rests": 0.092622,
+        "line_end_rest_or_hold": 0.277778,
+        "notes_per_second": 2.611456,
+        "dominant_length_share": 0.477237,
+        "leap_ratio": 0.051887,
+        "length_entropy": 1.92005
+      }
+    },
+    {
+      "file": "g12.abc",
+      "path": "calibration/liked/g12.abc",
+      "sha256": "8b427392724156d07757d13aeed3c7a6f288b00af42b08f1ea465af6a4b08628",
+      "features": {
+        "repeat_ratio": 0.360489,
+        "step_ratio": 0.476578,
+        "downbeat_start_share": 0.419355,
+        "short_mid_line_rests": 0.097561,
+        "line_end_rest_or_hold": 0.645161,
+        "notes_per_second": 2.628493,
+        "dominant_length_share": 0.670732,
+        "leap_ratio": 0.052953,
+        "length_entropy": 1.177002
+      }
+    },
+    {
+      "file": "g13.abc",
+      "path": "calibration/liked/g13.abc",
+      "sha256": "5530481bee33523bb780547084b5d373f2c69b9fd6745947318a2004ebaf6df7",
+      "features": {
+        "repeat_ratio": 0.309474,
+        "step_ratio": 0.557895,
+        "downbeat_start_share": 0.83871,
+        "short_mid_line_rests": 0.054622,
+        "line_end_rest_or_hold": 0.387097,
+        "notes_per_second": 2.499543,
+        "dominant_length_share": 0.584034,
+        "leap_ratio": 0.033684,
+        "length_entropy": 1.269298
+      }
+    },
+    {
+      "file": "g14.abc",
+      "path": "calibration/liked/g14.abc",
+      "sha256": "b5dfa96b63de7e8e4ed41f3c572b0beaf5fe68c5d6d46c189fd70e70cffd1e7e",
+      "features": {
+        "repeat_ratio": 0.348684,
+        "step_ratio": 0.493421,
+        "downbeat_start_share": 0.966667,
+        "short_mid_line_rests": 0.087527,
+        "line_end_rest_or_hold": 0.066667,
+        "notes_per_second": 2.369259,
+        "dominant_length_share": 0.503282,
+        "leap_ratio": 0.065789,
+        "length_entropy": 1.426153
+      }
+    },
+    {
+      "file": "g15.abc",
+      "path": "calibration/liked/g15.abc",
+      "sha256": "e58e959156add7b8c5af817532305f1dff23f3adda9dc0458c2df3dea6cde3ce",
+      "features": {
+        "repeat_ratio": 0.353553,
+        "step_ratio": 0.490468,
+        "downbeat_start_share": 0.705882,
+        "short_mid_line_rests": 0.077855,
+        "line_end_rest_or_hold": 0.352941,
+        "notes_per_second": 2.794402,
+        "dominant_length_share": 0.733564,
+        "leap_ratio": 0.058925,
+        "length_entropy": 1.343258
+      }
+    },
+    {
+      "file": "s00.abc",
+      "path": "calibration/liked/s00.abc",
+      "sha256": "8f4f5c7d43bbe81f043036b6e4661c8b1036bc8924a224ecb868e57d4944c18e",
+      "features": {
+        "repeat_ratio": 0.426573,
+        "step_ratio": 0.405594,
+        "downbeat_start_share": 0.419355,
+        "short_mid_line_rests": 0.132558,
+        "line_end_rest_or_hold": 0.645161,
+        "notes_per_second": 2.85384,
+        "dominant_length_share": 0.523256,
+        "leap_ratio": 0.039627,
+        "length_entropy": 1.417399
+      }
+    }
+  ]
+}

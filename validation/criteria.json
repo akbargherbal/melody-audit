@@ -1,0 +1,16 @@
+{
+  "min_pooled_concordance": 0.70,
+  "min_ci_lower": 0.50,
+  "min_lyric_concordance": 0.50,
+  "min_pairs": 30,
+  "permutation_alpha": 0.05,
+  "bootstrap_iterations": 2000,
+  "permutation_iterations": 10000,
+  "rating_pair_gap": 2,
+  "high_rating": 8,
+  "low_rating": 5,
+  "min_lyrics": 4,
+  "min_runs_per_lyric": 6,
+  "bootstrap_seed": 20261202,
+  "holdout_lyric": null
+}

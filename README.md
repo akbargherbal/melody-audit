@@ -1,27 +1,27 @@
 # melody_audit
 
-A dependency-light command-line tool that measures the structural shortcomings
-described in [`melody_feedback_advice.md`](melody_feedback_advice.md) and
-checks that a revision preserved the things that must not change.
+A dependency-light command-line tool that reports structural checks on ABC
+melodies and enforces **relative** invariants when you compare a revision with
+its original.
 
 It reads **ABC notation only**.  There is no MIDI or MusicXML loader, no
 `music21`, and no required third-party package.  `PyYAML` is used only when you
 pass `--config`.
 
-The four weaknesses it looks for:
+The v2 release separates three things that v1 mixed together:
 
-1. **Rhythm is too uniform** — one note length dominates, line endings are not
-   held, lines move at a single pace.
-2. **No memorable recurring idea** — verse line 2 does not echo line 1, the
-   opening shape does not return, repeated shapes contain no leap, or the hook
-   is a plain scale run.
-3. **Verse and chorus feel the same** — the chorus is not higher and not at
-   least as busy as the verse (waived when the range is already very wide).
-4. **Phrases begin too stiffly** — most lines start exactly on a bar downbeat.
+* **guards** — structural invariants (target scale, characteristic notes,
+  note/syllable balance).  They do not claim the melody is good.
+* **diagnostics** — the old weakness checks plus candidate features.  They are
+  reported, and most are now `info`, because the calibration data showed they do
+  not separate good from mediocre.
+* **a resemblance score** — `fit`, built from the liked reference envelope.  It
+  is **UNVALIDATED** until the Phase 4 acceptance test passes, so do not
+  optimise it.
 
-It also runs the **preserve** constraints from the advice document: target
-scale, characteristic scale notes, rests only at line ends, phrases short
-enough to breathe, breathing room between lines, and the note/syllable balance.
+`flatness_score` is deprecated and kept for one release.  It now counts only
+the one check whose direction replicated on all three calibration tiers
+(`repeated motifs (with a skip or leap)`), so it is not a quality grade.
 
 ## Install and run
 
@@ -34,7 +34,14 @@ python -m melody_audit analyze song.abc --json
 python -m melody_audit analyze song.abc --markdown > report.md
 python -m melody_audit lines song.abc          # inspect the inferred phrases
 python -m melody_audit config > config.yaml    # print the defaults
+python -m melody_audit profile calibration/liked -o reference/liked_profile.json
+python -m melody_audit validate validation/labels.csv --write
 ```
+
+`profile` rebuilds the liked reference envelope.  `validate` runs the fixed
+acceptance test; without a filled `validation/labels.csv` it exits `2` and the
+`score_validated` flag stays `false`.
+
 
 ### Whole directories and report files
 
@@ -84,48 +91,53 @@ python -m unittest discover -v
 
 ## What the report means
 
-Each check returns one of:
+Each check has a **role** and a status:
 
-| Status | Meaning |
+| Role | Meaning |
 |---|---|
-| `PASS` | the metric is in the healthy band |
-| `WARN` | borderline; the advice applies but it is not the worst case |
-| `FAIL` | the shortcoming is present |
-| `WAIVED` | the rule does not apply (for example, do not raise the chorus when the range is already very wide) |
-| `SKIPPED` | the input lacks what the check needs (for example, no lyrics) |
-| `INFO` | diagnostic detail, not a grade |
+| `score` | the one legacy check that still feeds deprecated flatness |
+| `guard` | a structural invariant (scale, characteristic notes, syllables) |
+| `info` | a diagnostic; it never changes the score |
 
-The **flatness score** is a **pass rate, not a "how flat" measure**: higher is
-better.  It is the share of scored weakness checks that pass, counting `PASS`
-as 1, `WARN` as 0.5, `FAIL` as 0:
+Statuses are `PASS`, `WARN`, `FAIL`, `WAIVED`, `SKIPPED` and `INFO`.
+
+### Fit (v2)
+
+`fit` is a resemblance-to-liked number in `[0, 1]`, built from the 16 liked
+scores:
+
+* each scored feature gets a robust median and `1.4826 * MAD` envelope;
+* liked files are scored **leave-one-out**, so the tool cannot trivially score
+  its own reference set high;
+* a one-sided two-sigma band and a soft cap keep very poor scores ranked against
+  each other instead of tying at zero;
+* `fit = 1 - mean(family excess)`; only the repeat/step `pitch_motion` family is
+  scored today.
+
+Every report prints `score_validated: false` until `validation/last_run.json`
+matches the current profile, code version and criteria.  **`fit` is not a
+quality grade** and cannot rank two liked scores.
+
+### Flatness (deprecated)
+
+The old pass rate is still printed for one release:
 
 ```
 flatness = (PASS + 0.5 × WARN) / (PASS + WARN + FAIL)
 ```
 
-So `0.65` means about two thirds of the scored weakness checks pass, `1.00`
-means every one passes, and `0.00` means every one fails.  The report prints the
-raw points and denominator too, for example:
+It counts only `role=score` checks, so with one scored check it is either `1.00`
+or `0.50`.  Preserve checks are reported separately and are not part of it.
 
-```
-flatness 0.65 / 1.00 (higher is better; 6.5 of 10 scored weakness checks)
-```
-
-`SKIPPED`, `WAIVED` and `INFO` checks are left out of the denominator, so the
-number is a rate rather than a raw count.  It is deliberately a summary of
-detectable faults, not a claim about how the melody sounds.
-
-Preserve checks are reported separately and are **not** part of the flatness
-number.  A `FAIL` there means the melody (or the revision) breaks a hard
-constraint, so a score can have high flatness and still fail preserve.
 
 Exit codes:
 
 * `analyze`: `0` when no check at the chosen `--fail-on` level fires (default
   `fail`), `1` when one does, `2` on a usage, path or parse error (even if other files in the
   batch were analysed).
-* `compare`: `0` when the preserve invariants hold and the revision did not
-  regress, `1` when it is invalid or regressed, `2` on a usage or parse error.
+* `compare`: `0` when the relative invariants hold and the revision did not
+  move away from the liked envelope, `1` when an invariant breaks or `fit`
+  regresses, `2` on a usage or parse error.
 
 ## How lines are found
 
@@ -215,9 +227,9 @@ still matches.  The checks are:
 
 ### Contrast (`contrast`)
 
-* **singable range** — overall range; warn above 18 semitones, fail above 24.
-  When the range is very wide, the report tells the generator to lower the peak
-  instead of climbing further.
+* **singable range** — overall range; warn above 30 semitones, fail above 34.
+  Liked scores span 19-30 (median 24).  When the range is very wide, the report
+  tells the generator to lower the peak instead of climbing further.
 * **chorus sits above verse** — mean pitch difference; pass ≥ +2 semitones,
   warn ≥ +1, waived when the range is already very wide.
 * **chorus at least as busy as verse** — notes per beat of sung time; pass
@@ -229,19 +241,25 @@ still matches.  The checks are:
   downbeat; warn at ≥ 80%.  Starts up to one beat before the next downbeat
   count as pickups.
 
-### Preserve (`preserve`)
+### Preserve and relative guards (`preserve`)
 
-* **target scale conformity** — pass ≥ 95%, warn ≥ 90%.
+The absolute preserve rules below are **diagnostics only** in v2, because the
+liked calibration scores break them.  They are still reported so you can see
+them, but they do not gate anything:
+
+* **rests only at line ends** — informational; 16/16 liked scores have inner
+  rests of at least 0.5 beat.
+* **breathing room between lines** — informational; 16/16 liked scores flow line
+  into line.
+* **line-final hold** — informational; liked line-final hold ranges from 0.07 to
+  0.83.
+* **phrases short enough to breathe** — warn when the 90th-percentile line is
+  above 9.1 s or 24 notes, fail above 14.0 s or 30 notes.
+* **target scale conformity** — pass ≥ 95%, warn ≥ 90% (`role=guard`).
 * **characteristic scale notes** — the degree that defines the mode must appear
-  (for example E♭ in D phrygian, B♭ in D aeolian).
-* **rests only at line ends** — no rest of ≥ 0.5 beat inside a line; warn when
-  > 5% of lines have one, fail when > 25%.
-* **phrases short enough to breathe** — warn above 8 seconds or 24 notes, fail
-  above 10 seconds or 30 notes.
-* **breathing room between lines** — a gap of < 0.25 beat between lines; fail
-  when > 25% of gaps are tight.
-* **notes per syllable** — `SKIPPED` without lyrics.  Compare mode checks the
-  same constraint through the note count per line.
+  (`role=guard`).
+* **notes per syllable** — `SKIPPED` without lyrics; compare mode enforces no
+  lost notes/lines instead (`role=guard`).
 
 ## Compare mode
 
@@ -250,61 +268,66 @@ python -m melody_audit compare before.abc after.abc
 python -m melody_audit compare before.abc after.abc --json
 ```
 
-Compare mode runs the full report on both versions and adds preserve
+Compare mode runs the full report on both versions and enforces **relative**
 invariants:
 
-* the same number of notes in total and in every line,
-* the same number of lines,
+* no lost notes in total, and no lost notes in any line,
+* no lost lines,
+* no new inner rests (a rest of at least 0.5 beat inside a line),
 * the same target scale (and no drop in scale coverage),
 * the same section structure,
 * the same key signature and tempo (warn-only).
+
+Adding notes or lines is allowed; losing them is not.  Absolute preserve rules
+are not part of the exit code.
 
 The revision is analysed with the **original's** line boundaries, so holding a
 final note into the closing rest cannot silently merge two lines and make the
 revision look better.  If the note count changed, the revision is segmented on
 its own and the mismatch is reported.
 
-The comparison fails (`exit 1`) when an invariant breaks or when a constraint
-that passed before now fails.  A pre-existing constraint failure is reported
-but does not make the revision invalid.  Use `--allow-regression` when you only
-want the invariants to gate the exit code.
+The comparison fails (`exit 1`) when a relative invariant breaks, or when `fit`
+drops (a regression tripwire, not a quality judgement).  Use
+`--allow-regression` when you only want the invariants to gate the exit code.
 
-## Calibration
+## Calibration and validation
 
-`calibrate.py` prints the raw metrics for a set of files, either as an aligned
-table or as CSV:
+`calibrate.py` prints every check metric plus every candidate feature, either as
+an aligned table or as CSV:
 
 ```bash
-python calibrate.py samples/selected_scores
-python calibrate.py samples/ --csv > metrics.csv
+python calibrate.py calibration/liked calibration/weak \
+  --labels calibration/labels.csv
+python calibrate.py calibration/ --csv > metrics.csv
 ```
 
-The thresholds in `config.yaml` were chosen to separate the five bundled
-samples, which show a clear ordering:
+The evidence lives in:
 
-| Score | Flatness (higher is better) | Main findings |
-|---|---|---|
-| `score_2039129288` | 0.65 | mixed rhythm, but weak line endings, no recurring idea, inner rests |
-| `score_323232323` | 0.55 | mixed rhythm, weak line endings, no recurring idea |
-| `score_99988988999` | 0.55 | inner rests in 23/24 lines, weak line endings, no recurring idea |
-| `score_33323432333` | 0.40 | 74% one note length, plain scale-run hook, 27-semitone range |
-| `score_77898789877` | 0.30 | 77% one note length, no line-final holds, plain scale-run hook |
+* `calibration/liked/` — 16 liked scores;
+* `calibration/weak/` — 6 weak scores (two lyrics, one generator: a sanity
+  check, not a fitting set);
+* `calibration/selected/` — 2 held-out good and 3 mediocre scores;
+* `reference/liked_profile.json` — the liked envelope and check ranges;
+* `docs/FEATURE_TRIAGE.md` — why each candidate is scored, info or dropped.
 
-Use your own labelled set to move the bands into the gap between "good" and
-"flat".  Do not treat the flatness score as an absolute grade: it is a pass
-rate over the detectable checks, and a higher number means fewer of the
-shortcomings in `melody_feedback_advice.md` are present.
+Do not tune on the weak set.  The only evidence that can promote a feature is
+the Phase 4 same-lyric, varied-rating set in `validation/`.  Until then
+`score_validated` is `false`, and `melody_feedback_advice.md` contains no
+quality instructions.
+
+The old five-sample flatness ordering is retired: it was not a quality grade,
+and several of its checks fail on every liked score.
 
 ## Limits
 
-* It measures structural faults, not whether the melody sounds good.  Listen as
-  well.
+* It measures structural faults and resemblance, not whether the melody sounds
+  good.  Listen as well.
+* `fit` is unvalidated and may reward a generator fingerprint.  Do not
+  hill-climb toward it; the band and soft cap exist to discourage homogenising.
 * Line segmentation is inferred.  `lines` and `--detail` make it auditable; if
   a score uses a different layout convention, switch `segmentation.mode`.
 * Motif similarity is heuristic: "the same idea" has no hard definition.
 * Stress alignment uses a metric proxy because the ABC files have no lyrics.
-  With lyrics, the note/syllable constraint is enforced by compare mode's
-  per-line note counts, not by real syllable stress.
 * Ornaments, grace notes and pitch bends are invisible to symbolic analysis.
 * The scale inference chooses a mode on the declared tonic; it does not search
   for a different tonic.  Use `--scale` when the tonic itself is wrong.
@@ -318,10 +341,14 @@ melody_audit/
     model.py          # Note, Rest, Line, Melody
     segment.py        # physical-line / rest / fixed segmentation
     theory.py         # scales, modes, step mapping, inference
-    config.py         # defaults and YAML overrides
-    analyze.py        # run all checks, flatness score
+    config.py         # defaults, role lists and YAML overrides
+    features.py       # candidate feature definitions
+    analyze.py        # run all checks, roles, fit gate
+    scoring.py        # liked profile, leave-one-out, fit_score
+    reference.py      # liked check ranges for reports
+    validation.py     # Phase 4 acceptance test and gate
     paths.py          # path normalisation, directory/wildcard expansion
-    compare.py        # revision invariants
+    compare.py        # relative revision invariants
     report.py         # console / Markdown / JSON
     cli.py            # argparse entry point
     checks/
@@ -331,10 +358,15 @@ melody_audit/
       contrast.py
       phrasing.py
       preserve.py
+  calibration/        # 16 liked, 6 weak, 2 good + 3 mediocre held out
+  reference/          # liked_profile.json
+  validation/         # criteria.json, empty labels.csv, README
+  docs/               # plan and feature triage
   tests/              # unittest suite
   samples/
-    selected_scores/  # the five ABC scores used for calibration
+    selected_scores/  # the five held-out ABC scores
   melody_feedback_advice.md
   calibrate.py
   config.yaml
 ```
+

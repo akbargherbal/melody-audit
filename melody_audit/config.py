@@ -53,8 +53,8 @@ DEFAULTS: Dict[str, Any] = {
         "warn_pitch_lift_st": 1.0,
         "min_density_ratio": 1.0,      # chorus notes/beat divided by verse notes/beat
         "warn_density_ratio": 0.90,
-        "wide_range_st": 18,           # overall range above this = "very wide"
-        "extreme_range_st": 24,
+        "wide_range_st": 30,          # liked range is 19-30 st (median 24); warn above the liked max
+        "extreme_range_st": 34,       # fail only beyond the liked distribution + margin
         "comfortable_peak_midi": None, # optional: singer's top note (MIDI); None = not checked
     },
     "phrasing": {
@@ -65,14 +65,28 @@ DEFAULTS: Dict[str, Any] = {
         "inner_rest_flag_beats": 0.5,  # a rest this long inside a line breaks "rests only at line ends"
         "inner_rest_lines_warn": 0.05,
         "inner_rest_lines_fail": 0.25,
-        "max_line_seconds_warn": 8.0,
-        "max_line_seconds_fail": 10.0,
-        "max_line_notes_warn": 24,
-        "max_line_notes_fail": 30,
+        "max_line_seconds_warn": 9.1,  # liked 90th-percentile line length
+        "max_line_seconds_fail": 14.0, # beyond the longest liked line (13.6 s)
+        "max_line_notes_warn": 24,     # liked 90th-percentile line note count
+        "max_line_notes_fail": 30,     # beyond the longest liked line (29 notes)
         "min_line_gap_beats": 0.25,    # room to breathe between two lines of one section
     },
     "compare": {
         "timeline_tolerance_beats": 0.0,
+    },
+    "roles": {
+        # Checks that count toward the legacy flatness number.  Only the one
+        # existing check whose direction replicates on all three tiers survives.
+        "score_checks": [
+            "repeated motifs (with a skip or leap)",
+        ],
+        # Hard invariants.  In v2 these are enforced in compare mode; they are
+        # not part of any quality score.
+        "guard_checks": [
+            "target scale conformity",
+            "characteristic scale notes",
+            "notes per syllable",
+        ],
     },
 }
 

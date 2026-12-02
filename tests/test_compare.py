@@ -46,8 +46,8 @@ class CompareTests(unittest.TestCase):
         cmp = compare_files(before, after, load_config())
         self.assertTrue(cmp.invalid)
         bad = {r.name: r.status for r in cmp.invariants}
-        self.assertEqual(bad["same number of notes"], "FAIL")
-        self.assertEqual(bad["same notes in every line"], "FAIL")
+        self.assertEqual(bad["no lost notes"], "FAIL")
+        self.assertEqual(bad["no lost notes in a line"], "FAIL")
 
     def test_scale_drift_is_invalid(self):
         before = self.write(abc("% verse\nCDEFGABc|\nCDEFGABc|\n"))
@@ -72,23 +72,41 @@ class CompareTests(unittest.TestCase):
         cmp = compare_files(before, after, load_config())
         self.assertTrue(cmp.invalid)
         bad = {r.name: r.status for r in cmp.invariants}
-        self.assertEqual(bad["same number of lines"], "FAIL")
+        self.assertEqual(bad["no lost lines"], "FAIL")
 
-    def test_inserted_inner_rest_is_a_constraint_regression(self):
+    def test_inserted_inner_rest_is_a_relative_regression(self):
         before = self.write(abc("% verse\nCDEFGABc|\nCDEFGABc|\n"))
         after = self.write(abc("% verse\nCDEFzGABc|\nCDEFGABc|\n"))
         cmp = compare_files(before, after, load_config())
         self.assertTrue(cmp.invalid)
-        self.assertTrue(any(r.name == "rests only at line ends"
+        self.assertTrue(any(r.name == "no new inner rests"
                             for r in cmp.constraint_regressions))
 
+    def test_absolute_preserve_rules_are_not_gating(self):
+        # Liked scores break "rests only at line ends" and "breathing room", so
+        # those absolute diagnostics must not make a revision invalid.
+        before = self.write(abc("% verse\nCDEFzGABc|\nCDEFGABc|\n"))
+        after = self.write(abc("% verse\nCDEFzGABc|\nCDEFGABc|\n"))
+        cmp = compare_files(before, after, load_config())
+        self.assertFalse(cmp.invalid)
+        self.assertFalse(any(r.name == "rests only at line ends"
+                             for r in cmp.constraint_regressions))
+
+    def test_added_notes_are_not_a_loss(self):
+        before = self.write(abc("% verse\nCDEFGABc|\nCDEFGABc|\n"))
+        after = self.write(abc("% verse\nCDEFGABcd|\nCDEFGABc|\n"))
+        cmp = compare_files(before, after, load_config())
+        bad = {r.name: r.status for r in cmp.invariants}
+        self.assertEqual(bad["no lost notes"], "PASS")
+        self.assertEqual(bad["no lost notes in a line"], "PASS")
+
     def test_allow_regression_flag(self):
-        # A revision that is worse on a weakness check should not be called a
-        # regression when the caller explicitly allows it.
-        before = self.write(abc("% verse\nC2DEFG8|\nC2DEFG8|\n"
-                                "% chorus\nc2defg8|\nc2defg8|\n"))
-        after = self.write(abc("% verse\nCDEFGABC|\nCDEFGABC|\n"
-                               "% chorus\ncdefgabc'|\ncdefgabc'|\n"))
+        # A revision that moves away from the liked envelope should not be called
+        # a regression when the caller explicitly allows it.
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        before = str(root / "calibration" / "liked" / "g01.abc")
+        after = str(root / "calibration" / "weak" / "a01.abc")
         strict = compare_files(before, after, load_config())
         allowed = compare_files(before, after, load_config(), allow_regression=True)
         self.assertTrue(strict.regressed)
