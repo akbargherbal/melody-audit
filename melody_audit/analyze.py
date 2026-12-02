@@ -16,6 +16,7 @@ from .model import Melody
 from .scoring import load_profile, score_analysis
 from .segment import segment
 from .theory import Scale, infer_scale, parse_scale_spec
+from .validation import gate_status
 
 
 @dataclass
@@ -142,6 +143,16 @@ def run_checks(mel: Melody, scale: Scale, cover: Dict[str, float], cfg: Dict[str
     return results
 
 
+def _apply_gate(a: Analysis, profile: Optional[Dict[str, Any]]) -> None:
+    """Make the validation gate authoritative for ``score_validated``."""
+    if a.fit is None:
+        return
+    gate = gate_status(profile)
+    a.fit["validated"] = bool(gate.get("validated"))
+    a.fit["status"] = "VALIDATED" if gate.get("validated") else "UNVALIDATED"
+    a.fit["validation"] = gate
+
+
 def analyze_file(path: str, cfg: Optional[Dict[str, Any]] = None, voice: Optional[str] = None,
                  scale_spec: Optional[str] = None,
                  profile: Optional[Dict[str, Any]] = None) -> Analysis:
@@ -151,6 +162,7 @@ def analyze_file(path: str, cfg: Optional[Dict[str, Any]] = None, voice: Optiona
         profile = load_profile()
     a = analyze_melody(mel, cfg, scale_spec, profile=profile)
     a.fit = score_analysis(a, profile, path=path)
+    _apply_gate(a, profile)
     return a
 
 
@@ -171,4 +183,5 @@ def analyze_melody(mel: Melody, cfg: Dict[str, Any], scale_spec: Optional[str] =
     a = Analysis(mel, scale, cover, run_checks(mel, scale, cover, cfg), cfg, profile=profile)
     if profile is not None:
         a.fit = score_analysis(a, profile)
+        _apply_gate(a, profile)
     return a

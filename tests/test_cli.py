@@ -77,6 +77,25 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("segmentation:", out)
 
+    def test_profile_command_writes_a_profile(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        liked = str(root / "calibration" / "liked")
+        with tempfile.TemporaryDirectory() as td:
+            out = os.path.join(td, "profile.json")
+            code, _, err = self.invoke(["profile", liked, "-o", out])
+            self.assertEqual(code, 0)
+            self.assertTrue(os.path.isfile(out))
+            data = json.loads(Path(out).read_text(encoding="utf-8"))
+            self.assertEqual(data["n_files"], 16)
+            self.assertFalse(data["validated"])
+            self.assertIn("wrote profile", err)
+
+    def test_validate_without_ratings_exits_2(self):
+        code, _, err = self.invoke(["validate"])
+        self.assertEqual(code, 2)
+        self.assertIn("no rated rows", err)
+
     def test_no_command_prints_help(self):
         code, out, _ = self.invoke([])
         self.assertEqual(code, 2)

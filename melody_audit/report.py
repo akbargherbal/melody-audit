@@ -224,7 +224,7 @@ def format_comparison(cmp, detail: bool = False) -> str:  # noqa: A002 - small C
 
     if cmp.constraint_regressions:
         out.append("")
-        out.append("  constraint regressions")
+        out.append("  relative invariants broken by the revision")
         for r in cmp.constraint_regressions:
             out.append(f"    {r.status:<7} {r.name:<42} {r.summary}")
     if cmp.preexisting_constraint_fails:
@@ -234,13 +234,11 @@ def format_comparison(cmp, detail: bool = False) -> str:  # noqa: A002 - small C
 
     out.append("")
     if cmp.invalid:
-        out.append("  RESULT: INVALID - a preserve constraint was broken or an invariant changed")
+        out.append("  RESULT: INVALID - a relative preserve invariant was broken")
     elif cmp.regressed:
-        out.append("  RESULT: REGRESSED - the revision is not measurably better than the original")
+        out.append("  RESULT: REGRESSED - the revision moved away from the liked envelope")
     else:
-        out.append("  RESULT: OK - preserve constraints held"
-                   + ("" if fb is None or fa is None
-                      else f"; flatness {fa - fb:+.2f} (higher is better)"))
+        out.append("  RESULT: OK - relative preserve invariants held")
     return "\n".join(out)
 
 

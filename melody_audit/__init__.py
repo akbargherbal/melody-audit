@@ -6,7 +6,7 @@ command line.
 """
 from __future__ import annotations
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 from .analyze import Analysis, analyze_file, analyze_melody  # noqa: E402
 from .compare import Comparison, compare_files  # noqa: E402

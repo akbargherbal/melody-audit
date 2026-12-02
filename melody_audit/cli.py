@@ -16,6 +16,7 @@ from .paths import (InputFile, collect_abc_files, normalize_user_path,
 from .report import (format_comparison, format_comparison_json, format_console_many,
                      format_json, format_markdown)
 from .scoring import build_profile_from_analyses, save_profile
+from .validation import run_validation, write_last_run
 
 
 class UsageError(Exception):
@@ -200,8 +201,7 @@ def _cmd_profile(args: argparse.Namespace) -> int:
     if not analyses:
         print("error: no ABC files found", file=sys.stderr)
         return 2
-    profile = build_profile_from_analyses(analyses, source=args.path,
-                                          validated=args.validated)
+    profile = build_profile_from_analyses(analyses, source=args.path, validated=False)
     if args.output:
         out = normalize_user_path(args.output)
         save_profile(profile, out)
@@ -210,6 +210,44 @@ def _cmd_profile(args: argparse.Namespace) -> int:
         import json
         print(json.dumps(profile, indent=2, ensure_ascii=False))
     return 0
+
+
+def _cmd_validate(args: argparse.Namespace) -> int:
+    """Run the Phase 4 acceptance test and (optionally) write last_run.json."""
+    import json
+
+    cfg = _load_cfg(args)
+    try:
+        report = run_validation(args.labels, args.criteria, holdout=args.holdout, cfg=cfg,
+                                voice=args.voice, scale_spec=args.scale)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        print("hint: fill validation/labels.csv with rated same-lyric runs; see "
+              "validation/README.md", file=sys.stderr)
+        return 2
+    if args.write:
+        if report["passed"]:
+            out = write_last_run(report)
+            print(f"wrote {out}", file=sys.stderr)
+        else:
+            print("not writing validation/last_run.json: the run did not pass",
+                  file=sys.stderr)
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        dev, held, all_ = report["dev"], report["holdout"], report["all"]
+        print(f"rows {all_['rows']} across {all_['lyrics']} lyric(s); "
+              f"pairs {all_['pairs']}")
+        print(f"  dev     concordance {dev['pooled_concordance']:.3f} "
+              f"CI {dev['bootstrap_95']} p={dev['permutation_p']}")
+        print(f"  holdout concordance {held['pooled_concordance']:.3f} "
+              f"CI {held['bootstrap_95']} p={held['permutation_p']}")
+        print(f"  data requirements: {report['data_requirements']}")
+        failed = [k for k, v in all_["checks"].items() if not v]
+        print(f"  checks: {'PASS' if report['passed'] else 'FAIL'}"
+              + ("" if not failed else f" (failed: {', '.join(failed)})"))
+        print(f"  score_validated: {str(report['score_validated']).lower()}")
+    return 0 if report["passed"] else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -264,10 +302,21 @@ def build_parser() -> argparse.ArgumentParser:
                     help="descend into sub-directories")
     pr.add_argument("-o", "--output", metavar="FILE",
                     help="write the profile JSON to FILE (default: stdout)")
-    pr.add_argument("--validated", action="store_true",
-                    help="mark the profile VALIDATED (only after the Phase 4 test passes)")
     _add_common(pr)
     pr.set_defaults(func=_cmd_profile)
+
+    va = sub.add_parser("validate", help="run the Phase 4 acceptance test (v2)")
+    va.add_argument("labels", nargs="?", metavar="LABELS.csv",
+                    help="rated same-lyric runs (default: validation/labels.csv)")
+    va.add_argument("--criteria", metavar="FILE",
+                    help="acceptance criteria JSON (default: validation/criteria.json)")
+    va.add_argument("--holdout", metavar="LYRIC_ID",
+                    help="lyric id held out for the second test (default: criteria or last)")
+    va.add_argument("--write", action="store_true",
+                    help="write validation/last_run.json when the run passes")
+    va.add_argument("--json", action="store_true", help="machine-readable report")
+    _add_common(va)
+    va.set_defaults(func=_cmd_validate)
 
     cfg = sub.add_parser("config", help="print the default configuration")
     cfg.set_defaults(func=_cmd_config)
@@ -290,7 +339,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
     # Convenience: `melody_audit song.abc` means `analyze song.abc`.
-    if argv and argv[0] not in ("analyze", "compare", "lines", "config", "profile") and not argv[0].startswith("-"):
+    if argv and argv[0] not in ("analyze", "compare", "lines", "config", "profile", "validate") and not argv[0].startswith("-"):
         argv = ["analyze"] + argv
     args = parser.parse_args(argv)
     if not getattr(args, "command", None):

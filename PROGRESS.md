@@ -8,12 +8,12 @@ Resume from this file and `git log` alone. The working branch is `v2-fixes`
 
 | Phase | State | Commit |
 |---|---|---|
-| 0. Freeze the evidence | **done** | pending |
-| 1. Triage | **in progress** | pending |
-| 2. Candidate features | mostly done (module + reference table); robustness tests next | pending |
-| 3. Scoring | core done (`scoring.py`, `profile` CLI, `fit_score` in JSON/report); Phase 3 gate checks next | pending |
-| 4. Validation set + acceptance test | blocked on data (no same-lyric rating set supplied); harness/criteria next | pending |
-| 5. Relative constraints + advice | not started | pending |
+| 0. Freeze the evidence | **done** | `0203bea` |
+| 1. Triage | **done** | this commit |
+| 2. Candidate features | **done** (module, reference table, robustness tests, triage note) | this commit |
+| 3. Scoring | **done** (`scoring.py`, `profile` CLI, LOO, `fit_score` in reports/JSON) | this commit |
+| 4. Validation set + acceptance test | **harness done; acceptance blocked on data** (`validate`, fixed criteria, gate; `labels.csv` is header-only) | this commit |
+| 5. Relative constraints + advice | **done** (relative compare invariants, absolute preserve rules demoted, advice rewritten) | this commit |
 
 ## Decisions so far
 
@@ -42,19 +42,26 @@ Resume from this file and `git log` alone. The working branch is `v2-fixes`
   (warn >9.1 s / >24 notes, fail >14.0 s / >30 notes); singable range warns
   above 30 st and fails above 34 st (liked 19-30, median 24).
 - **`fit_score` is `UNVALIDATED`.** Every report/JSON prints
-  `score_validated: false`; the Phase 4 gate flips it only with a matching
-  `validation/last_run.json`.
+  `score_validated: false`; `analyze._apply_gate` reads
+  `validation/last_run.json` and flips the flag only while the profile hash,
+  code version and criteria hash all match.
+- **Compare is relative.** `no lost notes`, `no lost notes in a line`,
+  `no lost lines`, `no new inner rests`, `same target scale`, section/key/tempo
+  are the invariants. Absolute preserve rules (`rests only at line ends`,
+  `breathing room`, `line-final hold`) are diagnostics, because the liked
+  scores break them. `regressed` is now driven by a lower `fit_score` (tripwire)
+  or a worse `role=score` check, not by deprecated flatness.
+- **Advice is deliberately empty of quality instructions.** No melodic feature
+  passed Phase 4, so `melody_feedback_advice.md` lists only guards and relative
+  invariants and explicitly withdraws the old absolute advice.
 
 ## Next exact step
 
-1. Run `python -m unittest discover -s tests` (currently 80 tests: 76 baseline +
-   4 reference tests).
-2. Add `tests/test_features.py` (two definitions per candidate, sign stability)
-   and `tests/test_reference_pass_rates.py` (score check fails <50% liked /
-   passes >25% liked).
-3. Commit and push Phase 0+1+2 checkpoint.
-4. Implement `validate` and `validation/criteria.json`; then Phase 5 relative
-   compare constraints and advice rewrite.
+1. Run `python -m unittest discover -s tests` (currently 118 tests).
+2. Commit and push this checkpoint.
+3. Wait for the user's same-lyric rating set, then fill `validation/labels.csv`
+   and run `python -m melody_audit validate validation/labels.csv --write`.
+   Only a passing run may promote a feature or change the advice.
 
 ## Blocked on the user
 

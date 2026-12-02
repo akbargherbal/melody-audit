@@ -171,17 +171,32 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.csv:
         fields = _fieldnames(rows)
-        w = csv.DictWriter(sys.stdout, fieldnames=fields, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(rows)
+        try:
+            w = csv.DictWriter(sys.stdout, fieldnames=fields, extrasaction="ignore")
+            w.writeheader()
+            w.writerows(rows)
+        except BrokenPipeError:
+            # `| head` closes the pipe; exit quietly instead of a traceback.
+            try:
+                sys.stdout.close()
+            except OSError:
+                pass
+            return 0
         return 0
 
     fields = [f for f in FIELDS if any(f in r for r in rows)]
     widths = {f: max(len(f), *(len(str(r.get(f, ""))) for r in rows)) for f in fields}
-    print("  ".join(f.ljust(widths[f]) for f in fields))
-    print("  ".join("-" * widths[f] for f in fields))
-    for r in rows:
-        print("  ".join(str(r.get(f, "")).ljust(widths[f]) for f in fields))
+    try:
+        print("  ".join(f.ljust(widths[f]) for f in fields))
+        print("  ".join("-" * widths[f] for f in fields))
+        for r in rows:
+            print("  ".join(str(r.get(f, "")).ljust(widths[f]) for f in fields))
+    except BrokenPipeError:
+        try:
+            sys.stdout.close()
+        except OSError:
+            pass
+        return 0
     return 0
 
 

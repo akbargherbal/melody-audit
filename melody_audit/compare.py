@@ -1,12 +1,17 @@
 """Compare a revised melody with the original it was derived from.
 
 The checks themselves are run on both versions.  On top of that, compare mode
-enforces the "what to preserve" invariants that a revision must not break:
+enforces the **relative** invariants that a revision must not break:
 
-* the same number of notes in total and in every line (the syllable fit),
-* the same number of lines (one phrase per lyric line),
+* no lost notes (in total or in any line) and no lost lines,
+* no new inner rests,
 * the same target scale (no drifting into another mode),
 * the same section structure.
+
+Absolute preserve rules ("rests only at line ends", "breathing room", "hold the
+final note") are diagnostics only: the liked scores themselves break them, so
+they cannot be constraints.  What matters is that a revision does not make any
+of them worse.
 
 The revision is segmented with the **original's** line boundaries, so holding a
 final note into the closing rest cannot silently merge two lines and make the
@@ -18,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .abc_parse import parse_abc_file
-from .analyze import Analysis, analyze_melody, resolve_scale
+from .analyze import Analysis, _apply_gate, analyze_melody, resolve_scale
 from .checks.common import FAIL, PASS, PRESERVE, WARN, Result, skipped
 from .config import load_config
 from .model import Melody
@@ -37,38 +42,33 @@ class Comparison:
     # ---- outcome ---------------------------------------------------------
     @property
     def constraint_regressions(self) -> List[Result]:
-        """Constraint checks that fail after the revision but did not fail before."""
-        before_by = {r.name: r.status for r in self.before.results if r.kind == "constraint"}
-        return [r for r in self.after.results
-                if r.kind == "constraint" and r.status == FAIL
-                and before_by.get(r.name) != FAIL]
+        """Relative invariants broken by the revision (always relative)."""
+        return [r for r in self.invariants if r.status == FAIL]
 
     @property
     def preexisting_constraint_fails(self) -> List[Result]:
-        before_by = {r.name: r.status for r in self.before.results if r.kind == "constraint"}
-        return [r for r in self.after.results
-                if r.kind == "constraint" and r.status == FAIL
-                and before_by.get(r.name) == FAIL]
+        """Kept for report compatibility; relative invariants cannot pre-exist."""
+        return []
 
     @property
     def invalid(self) -> bool:
-        if any(r.status == FAIL for r in self.invariants):
-            return True
         return bool(self.constraint_regressions)
 
     @property
     def regressed(self) -> bool:
         if self.allow_regression:
             return False
-        fb, fa = self.before.flatness(), self.after.flatness()
+        # The score is a regression tripwire, not a quality grade.  A lower fit
+        # means the revision moved away from the liked envelope.
+        fb = None if self.before.fit is None else self.before.fit.get("fit_score")
+        fa = None if self.after.fit is None else self.after.fit.get("fit_score")
         if fb is not None and fa is not None and fa < fb - 1e-9:
             return True
-        # A trade-off that keeps the aggregate flat but turns a passing check into
-        # a failing one is still a regression in that area.
-        before_by = {r.name: r.status for r in self.before.results if r.kind == "weakness"}
+        # Also catch a scored check that got worse even when the aggregate held.
+        before_by = {r.name: r.status for r in self.before.results if r.role == "score"}
         rank = {PASS: 0, WARN: 1, FAIL: 2}
         for r in self.after.results:
-            if r.kind != "weakness":
+            if r.role != "score":
                 continue
             old = before_by.get(r.name)
             if old in rank and r.status in rank and rank[r.status] > rank[old]:
@@ -94,34 +94,53 @@ def _invariant(name: str, ok: bool, summary: str, detail: Optional[List[str]] = 
     return Result("COMPARE", name, status, summary, {}, detail or [], kind="constraint")
 
 
+def _inner_rest_counts(analysis: Analysis, threshold: float) -> List[int]:
+    return [sum(1 for r in ln.inner_rests if float(r.dur) >= threshold)
+            for ln in analysis.melody.lines]
+
+
 def _check_invariants(before: Analysis, after: Analysis, cfg: Dict[str, Any],
                       scale_spec: Optional[str]) -> List[Result]:
     out: List[Result] = []
     bm, am = before.melody, after.melody
 
-    # ---- note count (total and per line) ---------------------------------
+    # ---- no lost notes (relative, not "identical") ------------------------
     nb, na = len(bm.notes), len(am.notes)
     out.append(_invariant(
-        "same number of notes", nb == na,
-        f"{nb} -> {na} notes (the syllable fit depends on this)"))
+        "no lost notes", na >= nb,
+        f"{nb} -> {na} notes (the syllable fit depends on not losing any)"))
 
     cb, ca = _line_counts(before), _line_counts(after)
     if len(cb) == len(ca):
-        bad = [(i + 1, x, y) for i, (x, y) in enumerate(zip(cb, ca)) if x != y]
+        bad = [(i + 1, x, y) for i, (x, y) in enumerate(zip(cb, ca)) if y < x]
         out.append(_invariant(
-            "same notes in every line", not bad,
-            f"{len(bad)}/{len(cb)} lines changed their note count",
+            "no lost notes in a line", not bad,
+            f"{len(bad)}/{len(cb)} lines lost notes",
             [f"line {i}: {x} -> {y} notes" for i, x, y in bad]))
     else:
         out.append(_invariant(
-            "same notes in every line", False,
+            "no lost notes in a line", False,
             f"line counts differ: {len(cb)} -> {len(ca)} lines",
             [f"before: {cb}", f"after:  {ca}"]))
 
-    # ---- line count -------------------------------------------------------
+    # ---- no lost lines ----------------------------------------------------
     out.append(_invariant(
-        "same number of lines", len(cb) == len(ca),
+        "no lost lines", len(ca) >= len(cb),
         f"{len(cb)} -> {len(ca)} lines (one phrase per lyric line)"))
+
+    # ---- no new inner rests ----------------------------------------------
+    thr = cfg["preserve"]["inner_rest_flag_beats"]
+    rb, ra = _inner_rest_counts(before, thr), _inner_rest_counts(after, thr)
+    if len(rb) == len(ra):
+        added = [(i + 1, x, y) for i, (x, y) in enumerate(zip(rb, ra)) if y > x]
+        out.append(_invariant(
+            "no new inner rests", not added,
+            f"{len(added)}/{len(rb)} lines gained a rest of >= {thr:g} beat inside the line",
+            [f"line {i}: {x} -> {y} inner rests" for i, x, y in added]))
+    else:
+        out.append(_invariant(
+            "no new inner rests", sum(ra) <= sum(rb),
+            f"total inner rests {sum(rb)} -> {sum(ra)} (line counts differ)"))
 
     # ---- scale ------------------------------------------------------------
     inferred_after, cover = resolve_scale(am, cfg, scale_spec)
@@ -167,6 +186,7 @@ def compare_files(before_path: str, after_path: str,
     before = analyze_melody(bm, cfg, scale_spec, profile=profile)
     if profile:
         before.fit = score_analysis(before, profile, path=before_path)
+        _apply_gate(before, profile)
 
     ranges = line_ranges(bm)
     used_fixed = (not auto_after) and len(bm.notes) == len(am.notes)
@@ -177,6 +197,7 @@ def compare_files(before_path: str, after_path: str,
         after = analyze_melody(am, cfg, scale_spec, scale=before.scale, profile=profile)
     if profile:
         after.fit = score_analysis(after, profile, path=after_path)
+        _apply_gate(after, profile)
 
     inv = _check_invariants(before, after, cfg, scale_spec)
     return Comparison(before=before, after=after, invariants=inv,
