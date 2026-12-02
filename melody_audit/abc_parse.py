@@ -574,7 +574,7 @@ class AbcParser:
 
 
 def parse_abc_file(path: str, voice: Optional[str] = None) -> Melody:
-    with open(path, "r", encoding="utf-8") as fh:
+    with open(path, "r", encoding="utf-8-sig") as fh:
         text = fh.read()
     return AbcParser(text, path=path, voice=voice).parse()
 

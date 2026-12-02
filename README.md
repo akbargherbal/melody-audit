@@ -36,6 +36,33 @@ python -m melody_audit lines song.abc          # inspect the inferred phrases
 python -m melody_audit config > config.yaml    # print the defaults
 ```
 
+### Whole directories and report files
+
+`analyze` accepts files, **directories** and wildcards, with either slash style
+(so PowerShell/cmd paths such as `.\local_workspace\` just work):
+
+```bash
+python -m melody_audit analyze .\local_workspace\ --json                 # every *.abc in the folder
+python -m melody_audit analyze .\local_workspace\ -r --json              # ...including sub-folders
+python -m melody_audit analyze "songs\*.abc" --markdown                   # wildcards (PowerShell/cmd don't expand them)
+
+# write reports to disk instead of stdout
+python -m melody_audit analyze .\local_workspace\ -o report.json         # one combined file (.json/.md picks the format)
+python -m melody_audit analyze .\local_workspace\ -r --markdown -o audit.md
+python -m melody_audit analyze .\local_workspace\ -r --json --out-dir reports
+```
+
+| Option | Effect |
+|---|---|
+| `-r`, `--recursive` | descend into sub-directories of a directory argument |
+| `-o FILE`, `--output FILE` | one combined report in `FILE`; format from `--json`/`--markdown`, else from the `.json`/`.md` extension |
+| `--out-dir DIR` | one report per input file (sub-folders mirrored) plus a combined `_summary.*` |
+
+`-o` and `--out-dir` can be combined.  A file that cannot be parsed does **not**
+stop the batch: the rest are still analysed, the failures are listed on stderr
+(and under an `"errors"` key in JSON / a section in Markdown), and the exit code
+is `2`.  UTF-8 files with a BOM are accepted.
+
 A bare file name is treated as `analyze`:
 
 ```bash
@@ -95,7 +122,8 @@ constraint, so a score can have high flatness and still fail preserve.
 Exit codes:
 
 * `analyze`: `0` when no check at the chosen `--fail-on` level fires (default
-  `fail`), `1` when one does, `2` on a usage or parse error.
+  `fail`), `1` when one does, `2` on a usage, path or parse error (even if other files in the
+  batch were analysed).
 * `compare`: `0` when the preserve invariants hold and the revision did not
   regress, `1` when it is invalid or regressed, `2` on a usage or parse error.
 
@@ -292,6 +320,7 @@ melody_audit/
     theory.py         # scales, modes, step mapping, inference
     config.py         # defaults and YAML overrides
     analyze.py        # run all checks, flatness score
+    paths.py          # path normalisation, directory/wildcard expansion
     compare.py        # revision invariants
     report.py         # console / Markdown / JSON
     cli.py            # argparse entry point

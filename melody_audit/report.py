@@ -121,13 +121,17 @@ def format_markdown(analyses: Sequence[Analysis], detail: bool = False) -> str:
     return "\n".join(out)
 
 
-def analyses_to_dict(analyses: Sequence[Analysis]) -> Dict[str, Any]:
-    return {"tool": "melody_audit", "version": 1,
-            "analyses": [a.to_dict() for a in analyses]}
+def analyses_to_dict(analyses: Sequence[Analysis],
+                     errors: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+    data: Dict[str, Any] = {"tool": "melody_audit", "version": 1,
+                            "analyses": [a.to_dict() for a in analyses]}
+    if errors:
+        data["errors"] = list(errors)
+    return data
 
 
-def format_json(analyses: Sequence[Analysis]) -> str:
-    return json.dumps(analyses_to_dict(analyses), indent=2, ensure_ascii=False)
+def format_json(analyses: Sequence[Analysis], errors: Optional[Sequence[str]] = None) -> str:
+    return json.dumps(analyses_to_dict(analyses, errors), indent=2, ensure_ascii=False)
 
 
 # ---------------------------------------------------------------------------

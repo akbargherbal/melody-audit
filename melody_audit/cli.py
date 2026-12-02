@@ -3,13 +3,16 @@ from __future__ import annotations
 
 import argparse
 import sys
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
 from .analyze import Analysis, analyze_file
 from .checks.common import FAIL, PASS, WARN
 from .compare import compare_files
 from .config import DEFAULTS, load_config
+from .paths import (InputFile, collect_abc_files, normalize_user_path,
+                    unique_report_path, write_text)
 from .report import (format_comparison, format_comparison_json, format_console_many,
                      format_json, format_markdown)
 
@@ -25,10 +28,20 @@ def _add_common(p: argparse.ArgumentParser) -> None:
 
 
 def _load_cfg(args: argparse.Namespace) -> Dict[str, Any]:
+    cfg_path = normalize_user_path(args.config) if args.config else None
     try:
-        return load_config(args.config)
+        return load_config(cfg_path)
     except Exception as exc:  # noqa: BLE001 - surface a clean CLI error
         raise UsageError(f"cannot load config {args.config!r}: {exc}") from exc
+
+
+def _single_file(spec: str) -> str:
+    """Normalise a path that must be exactly one existing file."""
+    s = normalize_user_path(spec)
+    if Path(s).is_dir():
+        raise UsageError(f"{spec}: is a directory; this command takes a single .abc file "
+                         f"(use 'analyze' for whole directories)")
+    return s
 
 
 def _exit_for(analyses: List[Analysis], fail_on: str) -> int:
@@ -38,28 +51,96 @@ def _exit_for(analyses: List[Analysis], fail_on: str) -> int:
     return 1 if any(r.status in bad for a in analyses for r in a.results) else 0
 
 
+def _report_format(args: argparse.Namespace) -> str:
+    """json / markdown / console -- from the flags, else from the --output extension."""
+    if args.json:
+        return "json"
+    if args.markdown:
+        return "markdown"
+    if args.output:
+        ext = Path(args.output).suffix.lower()
+        if ext == ".json":
+            return "json"
+        if ext in (".md", ".markdown"):
+            return "markdown"
+    return "console"
+
+
+_SUFFIX = {"json": ".json", "markdown": ".md", "console": ".txt"}
+
+
+def _render(analyses: List[Analysis], fmt: str, detail: bool, errors: List[str]) -> str:
+    if fmt == "json":
+        return format_json(analyses, errors=errors)
+    if fmt == "markdown":
+        text = format_markdown(analyses, detail=detail)
+        if errors:
+            text += "\n\n## Files that could not be analysed\n\n" + "\n".join(f"- {e}" for e in errors)
+        return text
+    text = format_console_many(analyses, detail=detail) if analyses else ""
+    if errors:
+        text += ("\n\n" if text else "") + "could not be analysed:\n" + "\n".join(f"  {e}" for e in errors)
+    return text
+
+
 def _cmd_analyze(args: argparse.Namespace) -> int:
     cfg = _load_cfg(args)
+    items, errors = collect_abc_files(args.files, recursive=args.recursive)
+    for problem in errors:
+        print(f"error: {problem}", file=sys.stderr)
+
     analyses: List[Analysis] = []
-    for path in args.files:
+    ok_items: List[InputFile] = []
+    for item in items:
+        shown = str(item.path)
         try:
-            analyses.append(analyze_file(path, cfg=cfg, voice=args.voice, scale_spec=args.scale))
-        except Exception as exc:  # noqa: BLE001
-            print(f"error: {path}: {exc}", file=sys.stderr)
-            return 2
-    if args.json:
-        print(format_json(analyses))
-    elif args.markdown:
-        print(format_markdown(analyses, detail=args.detail))
-    else:
-        print(format_console_many(analyses, detail=args.detail))
+            analyses.append(analyze_file(shown, cfg=cfg, voice=args.voice, scale_spec=args.scale))
+            ok_items.append(item)
+        except Exception as exc:  # noqa: BLE001 - one bad file must not stop a batch
+            msg = str(exc)
+            msg = msg if msg.startswith(shown) else f"{shown}: {msg}"
+            errors.append(msg)
+            print(f"error: {msg}", file=sys.stderr)
+
+    if not analyses:
+        if not errors:
+            print("error: no input files", file=sys.stderr)
+        return 2
+
+    fmt = _report_format(args)
+    combined = _render(analyses, fmt, args.detail, errors)
+    wrote_files = False
+
+    if args.out_dir:
+        out_dir = Path(normalize_user_path(args.out_dir))
+        taken: set = set()
+        for item, a in zip(ok_items, analyses):
+            target = unique_report_path(out_dir, item.rel, _SUFFIX[fmt], taken)
+            write_text(target, _render([a], fmt, args.detail, []))
+        summary = out_dir / f"_summary{_SUFFIX[fmt]}"
+        write_text(summary, combined)
+        print(f"wrote {len(analyses)} report(s) + {summary.name} to {out_dir}", file=sys.stderr)
+        wrote_files = True
+
+    if args.output:
+        out_path = Path(normalize_user_path(args.output))
+        write_text(out_path, combined)
+        print(f"wrote combined {fmt} report for {len(analyses)} file(s) to {out_path}",
+              file=sys.stderr)
+        wrote_files = True
+
+    if not wrote_files:
+        print(combined)
+
+    if errors:
+        return 2
     return _exit_for(analyses, args.fail_on)
 
 
 def _cmd_compare(args: argparse.Namespace) -> int:
     cfg = _load_cfg(args)
     try:
-        cmp = compare_files(args.before, args.after, cfg=cfg, voice=args.voice,
+        cmp = compare_files(_single_file(args.before), _single_file(args.after), cfg=cfg, voice=args.voice,
                             scale_spec=args.scale, allow_regression=args.allow_regression,
                             auto_after=args.auto_after)
     except Exception as exc:  # noqa: BLE001
@@ -75,7 +156,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 def _cmd_lines(args: argparse.Namespace) -> int:
     cfg = _load_cfg(args)
     try:
-        a = analyze_file(args.file, cfg=cfg, voice=args.voice, scale_spec=args.scale)
+        a = analyze_file(_single_file(args.file), cfg=cfg, voice=args.voice, scale_spec=args.scale)
     except Exception as exc:  # noqa: BLE001
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -110,11 +191,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command")
 
-    a = sub.add_parser("analyze", help="analyse one or more ABC files")
-    a.add_argument("files", nargs="+", metavar="FILE.abc")
+    a = sub.add_parser("analyze", help="analyse ABC files, directories or wildcards")
+    a.add_argument("files", nargs="+", metavar="PATH",
+                   help="ABC file, directory (all *.abc inside) or wildcard such as 'songs/*.abc'; "
+                        "either slash style works")
     _add_common(a)
-    a.add_argument("--json", action="store_true", help="machine-readable JSON")
-    a.add_argument("--markdown", action="store_true", help="Markdown report")
+    a.add_argument("-r", "--recursive", action="store_true",
+                   help="descend into sub-directories when a directory is given")
+    fmt = a.add_mutually_exclusive_group()
+    fmt.add_argument("--json", action="store_true", help="machine-readable JSON")
+    fmt.add_argument("--markdown", action="store_true", help="Markdown report")
+    a.add_argument("-o", "--output", metavar="FILE",
+                   help="write one combined report to FILE instead of stdout "
+                        "(format follows --json/--markdown, else the .json/.md extension)")
+    a.add_argument("--out-dir", metavar="DIR",
+                   help="write one report per input file into DIR (mirrors sub-folders), "
+                        "plus a combined _summary file")
     a.add_argument("--detail", action="store_true", help="include per-line evidence")
     a.add_argument("--fail-on", choices=["none", "warn", "fail"], default="fail",
                    help="exit 1 when a check at this level is found (default: fail)")
@@ -142,7 +234,19 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _force_utf8_output() -> None:
+    """Windows consoles often default to a legacy code page; never crash on a title."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (ValueError, OSError):
+                pass
+
+
 def main(argv: Optional[List[str]] = None) -> int:
+    _force_utf8_output()
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
     # Convenience: `melody_audit song.abc` means `analyze song.abc`.
